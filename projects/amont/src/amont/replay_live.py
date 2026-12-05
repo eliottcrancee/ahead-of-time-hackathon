@@ -18,7 +18,7 @@ from amont.ingest_hai import get_client
 BATCH_SIZE = 500
 
 SOURCE_TABLE = "hai_23_05"
-SOURCE_SPLIT = "test2"
+SOURCE_SPLIT = "test1"
 TARGET_TABLE = "observations"
 
 
@@ -127,14 +127,19 @@ def replay(
 
 
 def main() -> None:
+    global SOURCE_SPLIT
     parser = argparse.ArgumentParser(
-        description="Replay the tail of hai_23_05 (split=test2) in real time, attack arriving after --delay seconds"
+        description="Replay the tail of hai_23_05 in real time, attack arriving after --delay seconds"
     )
     parser.add_argument("--delay", type=int, required=True,
                         help="Seconds from script start until the last labeled-attack instant")
     parser.add_argument("--context-seconds", type=int, default=3600,
                         help="How much data before the last attack to include (default: 3600)")
+    parser.add_argument("--split", default=SOURCE_SPLIT, choices=["test1", "test2"],
+                        help="Source split in hai_23_05 (default: test1 — 628s P1_FT03 8.23σ attack)")
     args = parser.parse_args()
+
+    SOURCE_SPLIT = args.split
 
     client = get_client()
     try:
