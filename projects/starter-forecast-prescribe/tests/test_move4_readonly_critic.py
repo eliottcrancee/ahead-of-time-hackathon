@@ -74,7 +74,9 @@ def test_critic_checks() -> None:
 
 
 def test_dam_incident_end_to_end(repo, tmp_path) -> None:
-    settings = _temp_settings(tmp_path)
+    # Force the offline drafter: the assertions below expect its fixed output,
+    # so the test must not call Mistral even when MISTRAL_API_KEY is set.
+    settings = replace(_temp_settings(tmp_path), mistral_api_key="")
     seed_dam(repo, hours=200)
     inject_incident(repo, hours=8)
     pipe = DamIncidentPipeline(repo=repo, forecaster=FlatForecaster(), settings=settings, critic=Critic(settings, use_llm=False))
