@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poste opérateur — barrage</title>
+<style>
+  /* ISA-101 spirit: grey when normal, colour only for what needs attention. */
+  :root { --bg:#e6e7e9; --panel:#f6f6f7; --line:#c9cbcf; --ink:#1d2228; --mute:#5d646d;
+          --warn:#c77700; --alarm:#c42b1c; --ok:#3f7d4e; --accent:#1f5fa8; --water:#b9c9d8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:14px; padding:10px 18px; background:#2b3138; color:#eef0f2; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  header .meta { margin-left:auto; font-size:12px; color:#b8bec6; text-align:right; }
+  .pill { padding:3px 10px; border-radius:12px; font-weight:600; font-size:13px; }
+  .pill.normal { background:#56606b; } .pill.suspect { background:var(--warn); } .pill.attaque { background:var(--alarm); }
+  .demo { font-size:11px; border:1px solid #8a929b; padding:2px 6px; border-radius:4px; color:#d6dade; }
+  main { display:grid; grid-template-columns: 300px 1fr 400px; gap:12px; padding:12px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 10px; }
+  .hyp { border-left:4px solid var(--line); padding:6px 8px; margin-bottom:10px; background:#fff; border-radius:0 4px 4px 0; }
+  .hyp.validée { border-color:var(--alarm); } .hyp.écartée { border-color:#9aa1a9; opacity:.75; } .hyp.non { border-color:var(--warn); }
+  .hyp .st { font-size:11px; font-weight:700; text-transform:uppercase; }
+  .hyp.validée .st { color:var(--alarm); } .hyp.écartée .st { color:var(--mute); } .hyp.non .st { color:var(--warn); }
+  .hyp .t { font-weight:600; margin:2px 0; } .hyp .e { color:var(--mute); font-size:13px; }
+  .chip { display:inline-block; font:600 11px ui-monospace,monospace; padding:1px 6px; margin:3px 3px 0 0; border-radius:3px;
+          background:#dde3ea; color:var(--accent); cursor:pointer; border:1px solid #c3cdd8; }
+  .chip:hover { background:var(--accent); color:#fff; }
+  #synoptic { width:100%; height:auto; background:#fff; border:1px solid var(--line); border-radius:4px; }
+  .sensor { cursor:pointer; }
+  .sensor text { font:600 11px ui-monospace,monospace; }
+  .sensor.selected rect { stroke:var(--accent); stroke-width:3; }
+  #chart { width:100%; height:260px; background:#fff; border:1px solid var(--line); border-radius:4px; margin-top:10px; }
+  .legend { font-size:12px; color:var(--mute); margin-top:6px; }
+  .legend b { color:var(--ink); }
+  .rx { background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:12px; }
+  .rx.blocked { opacity:.8; background:#f3e9e8; }
+  .rx .act { font-weight:700; font-size:15px; } .rx .tgt { color:var(--mute); }
+  .rx dl { margin:8px 0; display:grid; grid-template-columns:110px 1fr; gap:4px 8px; font-size:13px; }
+  .rx dt { color:var(--mute); } .rx dd { margin:0; }
+  .conf { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+  .lvl { font-weight:700; } .lvl.Haute { color:var(--ok); } .lvl.Moyenne { color:var(--warn); } .lvl.Basse { color:var(--alarm); }
+  .part { display:grid; grid-template-columns:70px 70px 1fr; gap:6px; font-size:12px; margin-top:3px; }
+  .part .why { color:var(--mute); }
+  .crit { font-size:12px; color:var(--mute); margin-top:6px; }
+  .btns { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  button { font:600 13px system-ui; padding:6px 12px; border-radius:4px; border:1px solid #8a929b; background:#fff; cursor:pointer; }
+  button.approve { background:var(--ok); color:#fff; border-color:var(--ok); }
+  button.reject { color:var(--alarm); border-color:var(--alarm); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .status { font-size:12px; font-weight:600; padding:2px 6px; border-radius:3px; background:#dfe2e6; }
+  a.trace { font-size:12px; color:var(--accent); }
+  footer { text-align:center; color:var(--mute); font-size:12px; padding:4px 0 14px; }
+  #empty { padding:40px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Poste opérateur · <span id="site">barrage</span></h1>
+  <span id="status" class="pill normal">…</span>
+  <span class="demo" id="demoBadge">données synthétiques + attaque injectée</span>
+  <div class="meta" id="meta"></div>
+</header>
+
+<div id="empty" hidden>
+  <p id="emptyHint"></p>
+  <button class="approve" onclick="runDemo()">Lancer la démo (historique normal → attaque → agents → critique)</button>
+</div>
+
+<main id="app" hidden>
+  <section>
+    <h2>Hypothèses examinées</h2>
+    <div id="hyps"></div>
+    <h2 style="margin-top:16px">Fiabilité du modèle</h2>
+    <div id="bt" class="e"></div>
+  </section>
+
+  <section>
+    <h2>Synoptique — cliquez un capteur</h2>
+    <svg id="synoptic" viewBox="0 0 640 250"></svg>
+    <svg id="chart" viewBox="0 0 640 260" preserveAspectRatio="none"></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section>
+    <h2>Propositions des agents · en attente d'un humain</h2>
+    <div id="rxs"></div>
+    <button onclick="runDemo()" style="font-size:12px">Rejouer la démo</button>
+  </section>
+</main>
+<footer>Rien ne touche le monde réel sans qu'un humain dise oui. Chaque décision est enregistrée sur la trace Langfuse de l'agent.</footer>
+
+<script>
+const ACTIONS = {
+  switch_to_redundant_sensor: "Basculer sur le capteur de niveau redondant",
+  manual_field_reading: "Envoyer une lecture terrain",
+  freeze_automatic_setpoints: "Geler les consignes automatiques",
+  switch_gate_to_local_manual: "Passer la vanne en commande locale manuelle",
+  adjust_gate_opening: "Ajuster l'ouverture de la vanne",
+  isolate_scada_segment: "Isoler le segment SCADA",
+  open_spillway_gate: "Ouvrir la vanne d'évacuateur",
+  increase_turbine_outflow: "Augmenter le débit turbiné",
+  alert_downstream_authorities: "Alerter les autorités en aval",
+};
+const STATUS = { pending_approval:"en attente", approved_simulated:"approuvée (simulée)", rejected:"rejetée", blocked_by_critic:"bloquée par le critique" };
+const COLORS = { normal:"#8a929b", suspect:"#c77700", anomalie:"#c42b1c" };
+let S = null, selected = "ZT-G1";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const chips = tags => (tags||[]).map(t => `<span class="chip" onclick="select('${t}')">${t}</span>`).join("");
+
+async function load() {
+  const r = await fetch("/api/operator/situation");
+  S = await r.json();
+  if (S.empty) { document.getElementById("empty").hidden = false; document.getElementById("app").hidden = true;
+                 document.getElementById("emptyHint").textContent = S.hint; return; }
+  document.getElementById("empty").hidden = true; document.getElementById("app").hidden = false;
+  document.getElementById("site").textContent = S.site;
+  const st = document.getElementById("status");
+  st.textContent = S.status; st.className = "pill " + (S.status.startsWith("attaque") ? "attaque" : S.status);
+  document.getElementById("meta").innerHTML =
+    `Fenêtre analysée : ${S.window_hours} h · Prévision : ${esc(S.model_id)}<br>Agents : ${esc(S.mistral_model)} · ClickHouse : ${esc(S.clickhouse_mode)}`;
+  renderHyps(); renderBacktest(); renderSynoptic(); renderChart(); renderRx();
+}
+
+function renderHyps() {
+  document.getElementById("hyps").innerHTML = S.hypotheses.map(h => `
+    <div class="hyp ${h.status.split(' ')[0]}">
+      <div class="st">${esc(h.status)}</div><div class="t">${esc(h.title)}</div>
+      <div class="e">${esc(h.evidence)}</div>${chips(h.sensors)}
+    </div>`).join("");
+}
+
+function renderBacktest() {
+  const b = S.backtest;
+  document.getElementById("bt").innerHTML = b.coverage_pct == null ? "Pas de backtest mesuré." :
+    `<b>${b.coverage_pct} %</b> des vraies valeurs tombent dans la bande annoncée à 80 %.<br><span style="color:#5d646d;font-size:12px">${esc(b.source)}</span>`;
+}
+
+function sensorBox(s, x, y) {
+  const c = COLORS[s.state];
+  return `<g class="sensor ${s.tag===selected?'selected':''}" onclick="select('${s.tag}')">
+    <rect x="${x}" y="${y}" width="118" height="44" rx="4" fill="#fff" stroke="${c}" stroke-width="${s.state==='normal'?1.5:3}"/>
+    <text x="${x+8}" y="${y+17}" fill="#1d2228">${s.tag}${s.flatline?' · FIGÉ':''}</text>
+    <text x="${x+8}" y="${y+35}" fill="${c}">${s.latest} ${s.unit}</text>
+    ${s.state!=='normal'?`<circle cx="${x+108}" cy="${y+10}" r="5" fill="${c}"/>`:''}
+  </g>`;
+}
+
+function renderSynoptic() {
+  const by = Object.fromEntries(S.sensors.map(s => [s.tag, s]));
+  const gate = by["ZT-G1"], open = Math.max(4, Math.min(40, gate.latest * 0.6));
+  document.getElementById("synoptic").innerHTML = `
+    <text x="12" y="20" font-size="11" fill="#5d646d">RÉSERVOIR</text>
+    <path d="M10 60 L250 60 L250 210 L10 210 Z" fill="var(--water)"/>
+    <path d="M250 30 L300 30 L330 210 L250 210 Z" fill="#9aa1a9"/>
+    <rect x="300" y="${150}" width="${open}" height="14" fill="${COLORS[gate.state]}"/>
+    <text x="305" y="${145}" font-size="10" fill="#1d2228">vanne 1</text>
+    <path d="M330 170 L470 170 L470 184 L330 184 Z" fill="var(--water)"/>
+    <circle cx="420" cy="177" r="16" fill="#cfd3d8" stroke="#5d646d"/><text x="410" y="181" font-size="10">turb.</text>
+    <path d="M470 184 Q540 200 630 210 L630 230 L470 230 Z" fill="var(--water)"/>
+    <text x="540" y="246" font-size="11" fill="#5d646d">RIVIÈRE AVAL</text>
+    <line x1="60" y1="60" x2="60" y2="96" stroke="#5d646d" stroke-dasharray="3 2"/>
+    <line x1="330" y1="150" x2="330" y2="104" stroke="#5d646d" stroke-dasharray="3 2"/>
+    <line x1="540" y1="200" x2="540" y2="104" stroke="#5d646d" stroke-dasharray="3 2"/>
+    ${sensorBox(by["LT-01"], 20, 96)} ${sensorBox(gate, 272, 60)} ${sensorBox(by["FT-01"], 500, 60)}`;
+}
+
+function renderChart() {
+  const s = S.sensors.find(x => x.tag === selected);
+  const all = [...s.history, ...s.observed, ...s.q10, ...s.q90];
+  let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+  const n = s.history.length + s.observed.length, W = 640, H = 260, L = 46, R = 10, T = 14, B = 24;
+  const X = i => L + (W - L - R) * i / (n - 1), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const h0 = s.history.length;
+  const line = (arr, off) => arr.map((v, i) => `${i?'L':'M'}${X(i+off).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+  const band = s.q90.map((v, i) => `${i?'L':'M'}${X(i+h0)} ${Y(v)}`).join(" ") + " " +
+               s.q10.map((v, i) => `L${X(h0+s.q10.length-1-i)} ${Y(s.q10[s.q10.length-1-i])}`).join(" ") + " Z";
+  const ticks = [lo + pad, (lo + hi) / 2, hi - pad].map(v => `<text x="4" y="${Y(v)+4}" font-size="10" fill="#5d646d">${v.toFixed(1)}</text>
+     <line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eceef0"/>`).join("");
+  const pts = s.observed.map((v, i) => { const out = v < s.q10[i] || v > s.q90[i];
+     return `<circle cx="${X(h0+i)}" cy="${Y(v)}" r="${out?4.5:3}" fill="${out?'#c42b1c':'#1d2228'}"/>`; }).join("");
+  document.getElementById("chart").innerHTML = `${ticks}
+    <line x1="${X(h0-0.5)}" x2="${X(h0-0.5)}" y1="${T}" y2="${H-B}" stroke="#8a929b" stroke-dasharray="4 3"/>
+    <text x="${X(h0)-2}" y="${H-8}" font-size="10" fill="#5d646d" text-anchor="end">← historique · fenêtre analysée →</text>
+    <path d="${band}" fill="#1f5fa8" fill-opacity=".14"/>
+    <path d="${line(s.q50, h0)}" fill="none" stroke="#1f5fa8" stroke-dasharray="5 3"/>
+    <path d="${line(s.history, 0)}" fill="none" stroke="#1d2228" stroke-width="1.5"/>
+    <path d="${line(s.observed, h0)}" fill="none" stroke="#1d2228" stroke-width="1.5"/>${pts}
+    <text x="${W-R}" y="${T+2}" font-size="11" text-anchor="end" fill="#1d2228">${s.tag} · ${esc(s.label)} (${esc(s.unit)})</text>`;
+  document.getElementById("legend").innerHTML =
+    `<b>${s.tag}</b> : ${s.points_outside}/${s.window} points hors de la bande q10–q90 prévue par Timestral` +
+    (s.worst_band_widths ? `, jusqu'à <b>${s.worst_band_widths > 10 ? "plus de 10" : s.worst_band_widths}×</b> la largeur de la bande` : "") +
+    (s.flatline ? ` · <b style="color:#c42b1c">valeur figée</b> (variation ${s.spread})` : "") +
+    `. Zone bleue = ce que le modèle attendait (80 % des cas), pointillé = valeur médiane.`;
+}
+
+function renderRx() {
+  const el = document.getElementById("rxs");
+  if (!S.proposals.length) { el.innerHTML = "<p>Aucune proposition. Lancez la démo.</p>"; return; }
+  const order = { pending_approval: 0, approved_simulated: 1, rejected: 2, blocked_by_critic: 3 };
+  const list = [...S.proposals].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+  el.innerHTML = list.map(p => {
+    const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval";
+    const blocked = p.status === "blocked_by_critic", senior = cr.verdict === "needs_senior";
+    const parts = Object.entries(c.parts).map(([k, v]) =>
+      `<div class="part"><span>${k === "modele" ? "modèle" : k}</span><span class="lvl ${v.level}">${v.level}</span><span class="why">${esc(v.why)}</span></div>`).join("");
+    const crit = [`plage ${cr.range_ok ? "OK" : "hors limites"}`, `runbook ${cr.runbook_conformity}`,
+                  `preuves ${cr.evidence_grounded}`, `réversible ${cr.reversible ? "oui" : "non"}`]
+                 .concat(cr.llm_judge != null ? [`juge Mistral ${cr.llm_judge}`] : []).join(" · ");
+    const risks = (cr.reasons || []).filter(r => /^(block|needs_senior):/.test(r))
+      .map(r => esc(r.replace(/^block:/, "BLOQUANT :").replace(/^needs_senior:/, "senior requis :"))).join("<br>")
+      || "Le critique n'a rien relevé (plage, runbook, preuves, retour arrière OK).";
+    return `<div class="rx ${blocked ? 'blocked' : ''}">
+      <div style="display:flex;justify-content:space-between;gap:6px"><span class="act">${esc(ACTIONS[p.action_type] || p.action_type)}</span>
+      <span class="status">${STATUS[p.status] || esc(p.status)}</span></div>
+      <div class="tgt">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}</div>
+      <dl>
+        <dt>Pourquoi</dt><dd>${esc(p.rationale)}<br>${chips(p.sensors)}</dd>
+        <dt>Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
+        <dt>Ce qui peut mal tourner</dt><dd>${risks}</dd>
+        <dt>Retour arrière</dt><dd>${esc(p.rollback) || "<b style='color:#c42b1c'>aucun</b>"}</dd>
+      </dl>
+      <div class="conf">Confiance : <span class="lvl ${c.global}">${c.global}</span>
+        <span style="color:#5d646d;font-size:12px">(limitée par : ${c.weakest === "modele" ? "modèle" : c.weakest})</span>${parts}
+        <div class="crit">Critique : ${crit}</div></div>
+      <div class="btns">
+        ${pending ? `<button class="approve" onclick="decide('${p.id}', true, ${senior})">${senior ? "Approuver (senior)" : "Approuver"}</button>
+                     <button onclick="escalate('${p.id}')">Escalader</button>
+                     <button class="reject" onclick="decide('${p.id}', false, false)">Rejeter</button>`
+                  : `<span style="font-size:12px;color:#5d646d">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvé" : ""}</span>`}
+      </div>
+      ${p.trace_url ? `<div style="margin-top:6px"><a class="trace" href="${esc(p.trace_url)}" target="_blank" rel="noopener">Voir la trace Langfuse (agents, critique, décision) ↗</a></div>`
+                    : `<div style="margin-top:6px;font-size:12px;color:#5d646d">Trace Langfuse : clés absentes en local</div>`}
+    </div>`;
+  }).join("");
+}
+
+function select(tag) { selected = tag; renderSynoptic(); renderChart(); }
+
+async function decide(id, approve, senior) {
+  const r = await fetch(`/api/approvals/${id}/decide`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ approve, senior, reviewer: senior ? "operateur-senior" : "operateur-local" }) });
+  if (!r.ok) alertBox((await r.json()).detail);
+  load();
+}
+async function escalate(id) {
+  await fetch(`/api/approvals/${id}/escalate`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reviewer: "operateur-local", note: "escalade vers l'astreinte senior" }) });
+  alertBox("Escaladé vers l'astreinte senior (enregistré sur la trace Langfuse). La proposition reste en attente.");
+}
+function alertBox(msg) {
+  const d = document.createElement("div");
+  d.textContent = msg; d.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#2b3138;color:#fff;padding:10px 16px;border-radius:6px;z-index:9";
+  document.body.appendChild(d); setTimeout(() => d.remove(), 4000);
+}
+async function runDemo() {
+  document.body.style.cursor = "wait";
+  alertBox("Démo lancée : historique normal, attaque injectée, agents Mistral puis critique. Compter 1 à 3 minutes.");
+  const r = await fetch("/api/operator/demo", { method: "POST" });
+  document.body.style.cursor = "";
+  if (!r.ok) alertBox("Démo en échec : " + (await r.text()).slice(0, 200));
+  load();
+}
+load();
+</script>
+</body>
+</html>
