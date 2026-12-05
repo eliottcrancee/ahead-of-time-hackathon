@@ -35,23 +35,29 @@ def _level(i: int) -> str:
     return LEVELS[max(0, min(2, i))]
 
 
-def _sensor_analysis(values: list[float], forecaster: Any) -> dict[str, Any]:
+def _sensor_analysis(values: list[float], forecaster: Any, ts: list[str] | None = None) -> dict[str, Any]:
     history, observed = values[:-WINDOW], values[-WINDOW:]
+    ts = ts or [str(i) for i in range(len(values))]
     fc = forecaster.forecast(history, horizon=WINDOW).to_dict()
     q10, q50, q90 = fc["q10"], fc["q50"], fc["q90"]
+    spread = max(observed) - min(observed)
+    flatline = len(observed) >= 4 and spread == 0.0
     outside = 0
+    first_out = None
     worst = 0.0  # distance outside the band, in band widths
-    for o, lo, hi in zip(observed, q10, q90):
+    for i, (o, lo, hi) in enumerate(zip(observed, q10, q90)):
         width = max(hi - lo, 1e-6)
         if o < lo or o > hi:
             outside += 1
+            first_out = first_out if first_out is not None else i
             worst = max(worst, (lo - o if o < lo else o - hi) / width)
-    spread = max(observed) - min(observed)
-    flatline = len(observed) >= 4 and spread == 0.0
     anomalous = outside >= WINDOW // 2 or flatline
     state = "anomalie" if anomalous else ("suspect" if outside else "normal")
     return {
         "history": [round(v, 3) for v in values[-(SHOWN_HISTORY + WINDOW) : -WINDOW]],
+        "ts_history": ts[-(SHOWN_HISTORY + WINDOW) : -WINDOW],
+        "ts_window": ts[-WINDOW:],
+        "first_out_ts": ts[-WINDOW:][0 if flatline and first_out is None else (first_out or 0)] if (first_out is not None or flatline) else None,
         "observed": [round(v, 3) for v in observed],
         "q10": q10,
         "q50": q50,
@@ -123,6 +129,45 @@ def _hypotheses(s: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         flood = {"status": "écartée", "evidence": f"Niveau {lvl['latest']} m dans la bande prévue."}
     hyps.append({"title": "Crue naturelle (apport amont)", "sensors": ["LT-01"], **flood})
     return hyps
+
+
+_ALERT_TITLES = {
+    "LT-01": ("Niveau du réservoir figé", "Le capteur LT-01 renvoie exactement la même valeur : un vrai niveau bouge toujours un peu."),
+    "ZT-G1": ("Vanne 1 hors de la prévision", "L'ouverture mesurée sort de la plage que Timestral attendait."),
+    "FT-01": ("Débit aval hors de la prévision", "Le débit mesuré sort de la plage que Timestral attendait."),
+}
+
+
+def _alerts(sensors: dict[str, dict[str, Any]], hyps: list[dict[str, Any]], proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One alert per abnormal sensor; recommendations hang off the alert they answer."""
+    meta = {s["tag"]: s for s in SENSORS}
+    out = []
+    for tag, s in sensors.items():
+        if s["state"] == "normal":
+            continue
+        title, explain = _ALERT_TITLES[tag]
+        if not s["flatline"]:
+            title = title  # keep
+        out.append(
+            {
+                "id": f"AL-{tag}",
+                "tag": tag,
+                "label": meta[tag]["label"],
+                "unit": meta[tag]["unit"],
+                "severity": "critique" if s["state"] == "anomalie" else "attention",
+                "title": title if (tag != "LT-01" or s["flatline"]) else "Niveau du réservoir hors de la prévision",
+                "explain": explain if (tag != "LT-01" or s["flatline"]) else _ALERT_TITLES["ZT-G1"][1],
+                "since": s["first_out_ts"],
+                "observed": s["latest"],
+                "predicted": {"q10": s["q10"][-1], "q50": s["q50"][-1], "q90": s["q90"][-1]},
+                "points_outside": s["points_outside"],
+                "window": s["window"],
+                "hypotheses": [i for i, h in enumerate(hyps) if tag in h["sensors"]],
+                "proposals": [p["id"] for p in proposals if tag in p["sensors"]],
+            }
+        )
+    out.sort(key=lambda a: (a["severity"] != "critique", -sensors[a["tag"]]["points_outside"]))
+    return out
 
 
 def _sensor_tags(rx: dict[str, Any]) -> list[str]:
@@ -218,11 +263,13 @@ def build_situation(repo: ClickHouseRepo | None = None, forecaster: Any = None, 
     repo = repo or ClickHouseRepo(settings)
     repo.ensure_schema()
     values: dict[str, list[float]] = {}
+    stamps: dict[str, list[str]] = {}
     for s in SENSORS:
         df = repo.get_series(s["series"], limit=400)
         if len(df) < 48 + WINDOW:
             return {"empty": True, "hint": "Pas encore de données barrage : lancez la démo (seed + attaque + agents)."}
         values[s["tag"]] = df["value"].astype(float).tolist()
+        stamps[s["tag"]] = [str(t)[:16] for t in df["ts"]]
 
     if forecaster is None:
         from ahead_of_time_starter.forecaster import TimestralService
@@ -231,7 +278,7 @@ def build_situation(repo: ClickHouseRepo | None = None, forecaster: Any = None, 
 
     key = json.dumps({t: [len(v), v[-1]] for t, v in values.items()})
     if _cache.get("key") != key:
-        analysed = {t: _sensor_analysis(v, forecaster) for t, v in values.items()}
+        analysed = {t: _sensor_analysis(v, forecaster, stamps[t]) for t, v in values.items()}
         _cache.update(key=key, sensors=analysed, backtest=_backtest_coverage(values, forecaster))
     sensors_an = _cache["sensors"]
     backtest = _cache["backtest"]
@@ -241,6 +288,8 @@ def build_situation(repo: ClickHouseRepo | None = None, forecaster: Any = None, 
     rxs = [r for r in repo.list_prescriptions() if r.get("series_id") == "dam-incident"]
     proposals = [_proposal(r, signal, model, settings) for r in rxs[:6]]
 
+    hyps = _hypotheses(sensors_an)
+    alerts = _alerts(sensors_an, hyps, proposals)
     n_anom = sum(1 for s in sensors_an.values() if s["state"] == "anomalie")
     status = "attaque probable" if n_anom >= 2 else ("suspect" if n_anom == 1 else "normal")
     sensors = [{**meta, **sensors_an[meta["tag"]]} for meta in SENSORS]
@@ -250,7 +299,8 @@ def build_situation(repo: ClickHouseRepo | None = None, forecaster: Any = None, 
         "status": status,
         "window_hours": WINDOW,
         "sensors": sensors,
-        "hypotheses": _hypotheses(sensors_an),
+        "hypotheses": hyps,
+        "alerts": alerts,
         "backtest": backtest,
         "proposals": proposals,
         "model_id": next(iter(sensors_an.values()))["model_id"],

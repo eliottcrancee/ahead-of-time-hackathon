@@ -1,276 +1,323 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Poste opérateur — barrage</title>
+<title>Poste opérateur barrage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ["Inter", "system-ui", "sans-serif"], mono: ["JetBrains Mono", "ui-monospace", "monospace"] },
+    colors: { real: "#0f172a", pred: "#2563eb", crit: "#dc2626", warn: "#d97706" } } } };
+</script>
 <style>
-  /* ISA-101 spirit: grey when normal, colour only for what needs attention. */
-  :root { --bg:#e6e7e9; --panel:#f6f6f7; --line:#c9cbcf; --ink:#1d2228; --mute:#5d646d;
-          --warn:#c77700; --alarm:#c42b1c; --ok:#3f7d4e; --accent:#1f5fa8; --water:#b9c9d8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; align-items:center; gap:14px; padding:10px 18px; background:#2b3138; color:#eef0f2; }
-  header h1 { font-size:16px; margin:0; font-weight:600; }
-  header .meta { margin-left:auto; font-size:12px; color:#b8bec6; text-align:right; }
-  .pill { padding:3px 10px; border-radius:12px; font-weight:600; font-size:13px; }
-  .pill.normal { background:#56606b; } .pill.suspect { background:var(--warn); } .pill.attaque { background:var(--alarm); }
-  .demo { font-size:11px; border:1px solid #8a929b; padding:2px 6px; border-radius:4px; color:#d6dade; }
-  main { display:grid; grid-template-columns: 300px 1fr 400px; gap:12px; padding:12px; }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px; }
-  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 10px; }
-  .hyp { border-left:4px solid var(--line); padding:6px 8px; margin-bottom:10px; background:#fff; border-radius:0 4px 4px 0; }
-  .hyp.validée { border-color:var(--alarm); } .hyp.écartée { border-color:#9aa1a9; opacity:.75; } .hyp.non { border-color:var(--warn); }
-  .hyp .st { font-size:11px; font-weight:700; text-transform:uppercase; }
-  .hyp.validée .st { color:var(--alarm); } .hyp.écartée .st { color:var(--mute); } .hyp.non .st { color:var(--warn); }
-  .hyp .t { font-weight:600; margin:2px 0; } .hyp .e { color:var(--mute); font-size:13px; }
-  .chip { display:inline-block; font:600 11px ui-monospace,monospace; padding:1px 6px; margin:3px 3px 0 0; border-radius:3px;
-          background:#dde3ea; color:var(--accent); cursor:pointer; border:1px solid #c3cdd8; }
-  .chip:hover { background:var(--accent); color:#fff; }
-  #synoptic { width:100%; height:auto; background:#fff; border:1px solid var(--line); border-radius:4px; }
-  .sensor { cursor:pointer; }
-  .sensor text { font:600 11px ui-monospace,monospace; }
-  .sensor.selected rect { stroke:var(--accent); stroke-width:3; }
-  #chart { width:100%; height:260px; background:#fff; border:1px solid var(--line); border-radius:4px; margin-top:10px; }
-  .legend { font-size:12px; color:var(--mute); margin-top:6px; }
-  .legend b { color:var(--ink); }
-  .rx { background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:12px; }
-  .rx.blocked { opacity:.8; background:#f3e9e8; }
-  .rx .act { font-weight:700; font-size:15px; } .rx .tgt { color:var(--mute); }
-  .rx dl { margin:8px 0; display:grid; grid-template-columns:110px 1fr; gap:4px 8px; font-size:13px; }
-  .rx dt { color:var(--mute); } .rx dd { margin:0; }
-  .conf { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
-  .lvl { font-weight:700; } .lvl.Haute { color:var(--ok); } .lvl.Moyenne { color:var(--warn); } .lvl.Basse { color:var(--alarm); }
-  .part { display:grid; grid-template-columns:70px 70px 1fr; gap:6px; font-size:12px; margin-top:3px; }
-  .part .why { color:var(--mute); }
-  .crit { font-size:12px; color:var(--mute); margin-top:6px; }
-  .btns { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
-  button { font:600 13px system-ui; padding:6px 12px; border-radius:4px; border:1px solid #8a929b; background:#fff; cursor:pointer; }
-  button.approve { background:var(--ok); color:#fff; border-color:var(--ok); }
-  button.reject { color:var(--alarm); border-color:var(--alarm); }
-  button:disabled { opacity:.45; cursor:not-allowed; }
-  .status { font-size:12px; font-weight:600; padding:2px 6px; border-radius:3px; background:#dfe2e6; }
-  a.trace { font-size:12px; color:var(--accent); }
-  footer { text-align:center; color:var(--mute); font-size:12px; padding:4px 0 14px; }
-  #empty { padding:40px; text-align:center; }
+  /* VOICE: salle de contrôle sobre. IDEA: HMI ISA-101, gris au repos, couleur = anomalie.
+     PICTURE: alerte sélectionnée avec mesure réelle vs prévision. COLOUR: ardoise, bleu = prévision, noir = réel, rouge = alerte.
+     TYPE: Inter + JetBrains Mono pour les tags. LAYOUT: alertes | détail | barrage, empilés en étroit. */
+  :root { color-scheme: light; }
+  body { background:#eef1f5; }
+  .tag { font-family:"JetBrains Mono",monospace; }
+  .pulse { animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.35; } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation:none; } }
 </style>
 </head>
-<body>
-<header>
-  <h1>Poste opérateur · <span id="site">barrage</span></h1>
-  <span id="status" class="pill normal">…</span>
-  <span class="demo" id="demoBadge">données synthétiques + attaque injectée</span>
-  <div class="meta" id="meta"></div>
+<body class="font-sans text-slate-800 antialiased">
+
+<header class="bg-slate-900 text-slate-100">
+  <div class="max-w-[1500px] mx-auto px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="font-semibold">Poste opérateur</div>
+    <div id="site" class="text-slate-400 text-sm"></div>
+    <span id="status" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-600"></span>
+    <div class="ml-auto flex items-center gap-4 text-xs text-slate-300">
+      <span class="flex items-center gap-1.5"><span class="inline-block w-5 h-0.5 bg-white"></span>Mesure réelle</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block w-5 h-2.5 rounded-sm bg-blue-500/40 border-t-2 border-dashed border-blue-400"></span>Prévision Timestral</span>
+      <span id="meta" class="hidden md:inline text-slate-400"></span>
+    </div>
+  </div>
+  <div id="snapBanner" class="hidden bg-amber-100 text-amber-900 text-xs">
+    <div class="max-w-[1500px] mx-auto px-5 py-1.5"><b>Instantané de démo, sans backend.</b> Barrage simulé, attaque injectée (capteur de niveau figé + vanne qui s'ouvre). Sorties réelles de Timestral-28M, mistral-large-4 et du critique, capturées le 5 déc. 2026. Les décisions ne sont enregistrées nulle part.</div>
+  </div>
 </header>
 
-<div id="empty" hidden>
-  <p id="emptyHint"></p>
-  <button class="approve" onclick="runDemo()">Lancer la démo (historique normal → attaque → agents → critique)</button>
+<div id="empty" class="hidden max-w-xl mx-auto mt-24 text-center">
+  <p id="emptyHint" class="text-slate-600 mb-4"></p>
+  <button onclick="runDemo()" class="px-4 py-2 rounded-md bg-slate-900 text-white font-medium">Lancer la démo (historique, attaque, agents, critique)</button>
 </div>
 
-<main id="app" hidden>
-  <section>
-    <h2>Hypothèses examinées</h2>
-    <div id="hyps"></div>
-    <h2 style="margin-top:16px">Fiabilité du modèle</h2>
-    <div id="bt" class="e"></div>
+<main id="app" class="hidden max-w-[1500px] mx-auto p-4 grid gap-4 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_340px]">
+  <aside class="space-y-3">
+    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Alertes actives</h2>
+    <div id="alerts" class="space-y-2"></div>
+    <div class="rounded-lg bg-white border border-slate-200 p-3 text-sm">
+      <div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Fiabilité des prévisions</div>
+      <div id="bt"></div>
+    </div>
+    <button onclick="runDemo()" id="demoBtn" class="w-full text-xs py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50">Rejouer la démo</button>
+  </aside>
+
+  <section class="space-y-4 min-w-0">
+    <div class="rounded-xl bg-white border border-slate-200 p-5">
+      <div id="alertHead"></div>
+      <div id="compare" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4"></div>
+      <div id="chart" class="w-full h-[300px] mt-4"></div>
+      <p class="text-xs text-slate-500 mt-1">Zone bleue : ce que Timestral prévoyait à partir de l'historique (8 cas sur 10 doivent y tomber). Ligne noire : ce que les capteurs ont réellement mesuré. Points rouges : mesures hors prévision.</p>
+    </div>
+    <div class="rounded-xl bg-white border border-slate-200 p-5">
+      <h3 class="font-semibold mb-1">Recommandations des agents pour cette alerte</h3>
+      <p class="text-xs text-slate-500 mb-3">Proposées par mistral-large-4, vérifiées par le critique. Rien n'est exécuté sans décision humaine.</p>
+      <div id="rxs" class="space-y-3"></div>
+    </div>
   </section>
 
-  <section>
-    <h2>Synoptique — cliquez un capteur</h2>
-    <svg id="synoptic" viewBox="0 0 640 250"></svg>
-    <svg id="chart" viewBox="0 0 640 260" preserveAspectRatio="none"></svg>
-    <div class="legend" id="legend"></div>
-  </section>
-
-  <section>
-    <h2>Propositions des agents · en attente d'un humain</h2>
-    <div id="rxs"></div>
-    <button onclick="runDemo()" style="font-size:12px">Rejouer la démo</button>
-  </section>
+  <aside class="lg:col-span-2 xl:col-span-1 grid gap-4 lg:grid-cols-2 xl:grid-cols-1 content-start">
+    <div class="rounded-xl bg-white border border-slate-200 p-4">
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Barrage · cliquez un capteur</h2>
+      <svg id="dam" viewBox="0 0 320 200" class="w-full h-auto"></svg>
+    </div>
+    <div class="rounded-xl bg-white border border-slate-200 p-4">
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Ce que l'enquête a vérifié</h2>
+      <div id="hyps" class="space-y-2"></div>
+    </div>
+  </aside>
 </main>
-<footer>Rien ne touche le monde réel sans qu'un humain dise oui. Chaque décision est enregistrée sur la trace Langfuse de l'agent.</footer>
 
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg hidden"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.1/echarts.min.js"></script>
 <script>
+{
 const ACTIONS = {
   switch_to_redundant_sensor: "Basculer sur le capteur de niveau redondant",
-  manual_field_reading: "Envoyer une lecture terrain",
+  manual_field_reading: "Envoyer une équipe relever le niveau sur place",
   freeze_automatic_setpoints: "Geler les consignes automatiques",
-  switch_gate_to_local_manual: "Passer la vanne en commande locale manuelle",
-  adjust_gate_opening: "Ajuster l'ouverture de la vanne",
+  switch_gate_to_local_manual: "Passer la vanne 1 en commande locale manuelle",
+  adjust_gate_opening: "Réduire l'ouverture de la vanne 1",
   isolate_scada_segment: "Isoler le segment SCADA",
   open_spillway_gate: "Ouvrir la vanne d'évacuateur",
   increase_turbine_outflow: "Augmenter le débit turbiné",
   alert_downstream_authorities: "Alerter les autorités en aval",
 };
-const STATUS = { pending_approval:"en attente", approved_simulated:"approuvée (simulée)", rejected:"rejetée", blocked_by_critic:"bloquée par le critique" };
-const COLORS = { normal:"#8a929b", suspect:"#c77700", anomalie:"#c42b1c" };
-let S = null, selected = "ZT-G1";
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const chips = tags => (tags||[]).map(t => `<span class="chip" onclick="select('${t}')">${t}</span>`).join("");
+const STATUS = { pending_approval: ["En attente de décision", "bg-slate-100 text-slate-700"],
+  approved_simulated: ["Approuvée (exécution simulée)", "bg-emerald-100 text-emerald-800"],
+  rejected: ["Rejetée", "bg-slate-200 text-slate-600"], blocked_by_critic: ["Bloquée par le critique", "bg-red-100 text-red-700"] };
+const LVL = { Haute: "text-emerald-700 bg-emerald-50", Moyenne: "text-amber-700 bg-amber-50", Basse: "text-red-700 bg-red-50" };
+const HYP = { "validée": "bg-red-50 text-red-700", "non concluante": "bg-amber-50 text-amber-700", "écartée": "bg-slate-100 text-slate-500" };
+const snapEl = document.getElementById("snapshot");
+const OFFLINE = !!snapEl;
+let S = null, sel = null, chart = null;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (v, u) => `${Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} ${u}`;
+const hhmm = t => t ? String(t).slice(11, 16) : "";
+const $ = id => document.getElementById(id);
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 4000); }
 
 async function load() {
-  const r = await fetch("/api/operator/situation");
-  S = await r.json();
-  if (S.empty) { document.getElementById("empty").hidden = false; document.getElementById("app").hidden = true;
-                 document.getElementById("emptyHint").textContent = S.hint; return; }
-  document.getElementById("empty").hidden = true; document.getElementById("app").hidden = false;
-  document.getElementById("site").textContent = S.site;
-  const st = document.getElementById("status");
-  st.textContent = S.status; st.className = "pill " + (S.status.startsWith("attaque") ? "attaque" : S.status);
-  document.getElementById("meta").innerHTML =
-    `Fenêtre analysée : ${S.window_hours} h · Prévision : ${esc(S.model_id)}<br>Agents : ${esc(S.mistral_model)} · ClickHouse : ${esc(S.clickhouse_mode)}`;
-  renderHyps(); renderBacktest(); renderSynoptic(); renderChart(); renderRx();
+  if (OFFLINE) { S = S || JSON.parse(snapEl.textContent); $("snapBanner").classList.remove("hidden"); $("demoBtn").textContent = "Réinitialiser l'instantané"; }
+  else S = await (await fetch("/api/operator/situation")).json();
+  if (S.empty) { $("empty").classList.remove("hidden"); $("app").classList.add("hidden"); $("emptyHint").textContent = S.hint; return; }
+  $("empty").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("site").textContent = S.site;
+  const st = $("status"); st.textContent = S.status;
+  st.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold " + (S.status.startsWith("attaque") ? "bg-red-600 text-white" : S.status === "suspect" ? "bg-amber-500 text-white" : "bg-slate-600");
+  $("meta").textContent = `Prévision ${S.model_id} · agents ${S.mistral_model} · ClickHouse ${S.clickhouse_mode}`;
+  if (!sel || !S.alerts.find(a => a.id === sel)) sel = S.alerts[0]?.id || null;
+  render();
 }
 
-function renderHyps() {
-  document.getElementById("hyps").innerHTML = S.hypotheses.map(h => `
-    <div class="hyp ${h.status.split(' ')[0]}">
-      <div class="st">${esc(h.status)}</div><div class="t">${esc(h.title)}</div>
-      <div class="e">${esc(h.evidence)}</div>${chips(h.sensors)}
-    </div>`).join("");
+function render() { renderAlerts(); renderBacktest(); renderDetail(); renderDam(); renderHyps(); }
+
+function renderAlerts() {
+  $("alerts").innerHTML = S.alerts.length ? S.alerts.map(a => {
+    const on = a.id === sel, crit = a.severity === "critique";
+    const open = a.proposals.filter(id => S.proposals.find(p => p.id === id)?.status === "pending_approval").length;
+    return `<button data-alert="${a.id}" class="w-full text-left rounded-lg border p-3 transition ${on ? "bg-white border-slate-900 ring-2 ring-slate-900" : "bg-white border-slate-200 hover:border-slate-400"}">
+      <div class="flex items-center gap-2 text-xs">
+        <span class="w-2 h-2 rounded-full ${crit ? "bg-crit pulse" : "bg-warn"}"></span>
+        <span class="font-semibold ${crit ? "text-crit" : "text-warn"} uppercase">${esc(a.severity)}</span>
+        <span class="tag text-slate-500">${esc(a.tag)}</span><span class="ml-auto text-slate-400">depuis ${esc(hhmm(a.since))}</span></div>
+      <div class="font-semibold mt-1">${esc(a.title)}</div>
+      <div class="text-xs mt-1"><span class="text-real font-medium">Réel ${fmt(a.observed, a.unit)}</span>
+        <span class="text-slate-400"> · </span><span class="text-pred">prévu ${fmt(a.predicted.q10, "")}–${fmt(a.predicted.q90, a.unit)}</span></div>
+      ${open ? `<div class="text-xs mt-1.5 text-slate-600">${open} recommandation(s) à décider</div>` : ""}
+    </button>`; }).join("") : `<div class="text-sm text-slate-500">Aucune alerte.</div>`;
 }
 
 function renderBacktest() {
   const b = S.backtest;
-  document.getElementById("bt").innerHTML = b.coverage_pct == null ? "Pas de backtest mesuré." :
-    `<b>${b.coverage_pct} %</b> des vraies valeurs tombent dans la bande annoncée à 80 %.<br><span style="color:#5d646d;font-size:12px">${esc(b.source)}</span>`;
+  $("bt").innerHTML = b.coverage_pct == null ? "Pas de backtest mesuré." :
+    `<div><span class="text-xl font-semibold">${b.coverage_pct} %</span> <span class="text-slate-500">des mesures réelles dans la bande annoncée à 80 %</span></div>
+     <div class="text-xs text-slate-500 mt-1">${esc(b.source)}. ${b.coverage_pct < 80 ? "Le modèle est un peu trop sûr de lui : on le dit." : ""}</div>`;
 }
 
-function sensorBox(s, x, y) {
-  const c = COLORS[s.state];
-  return `<g class="sensor ${s.tag===selected?'selected':''}" onclick="select('${s.tag}')">
-    <rect x="${x}" y="${y}" width="118" height="44" rx="4" fill="#fff" stroke="${c}" stroke-width="${s.state==='normal'?1.5:3}"/>
-    <text x="${x+8}" y="${y+17}" fill="#1d2228">${s.tag}${s.flatline?' · FIGÉ':''}</text>
-    <text x="${x+8}" y="${y+35}" fill="${c}">${s.latest} ${s.unit}</text>
-    ${s.state!=='normal'?`<circle cx="${x+108}" cy="${y+10}" r="5" fill="${c}"/>`:''}
-  </g>`;
+function sensorOf(tag) { return S.sensors.find(s => s.tag === tag); }
+
+function renderDetail() {
+  const a = S.alerts.find(x => x.id === sel);
+  const s = a ? sensorOf(a.tag) : S.sensors[1];
+  $("alertHead").innerHTML = a ? `
+    <div class="flex flex-wrap items-center gap-2 text-xs"><span class="px-2 py-0.5 rounded-full font-semibold ${a.severity === "critique" ? "bg-red-600 text-white" : "bg-amber-500 text-white"}">Alerte ${esc(a.severity)}</span>
+      <span class="tag text-slate-500">${esc(a.tag)} · ${esc(a.label)}</span><span class="text-slate-400">depuis ${esc(a.since)} · ${a.points_outside}/${a.window} mesures hors prévision</span></div>
+    <h1 class="text-2xl font-semibold mt-2 leading-tight">${esc(a.title)}</h1>
+    <p class="text-slate-600 mt-1">${esc(a.explain)}</p>` : `<h1 class="text-xl font-semibold">Aucune alerte · ${esc(s.label)}</h1>`;
+  const last = s.observed.length - 1;
+  $("compare").innerHTML = `
+    <div class="rounded-lg border-2 border-slate-900 p-3"><div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Mesure réelle · capteur</div>
+      <div class="text-3xl font-semibold text-real mt-1">${fmt(s.observed[last], s.unit)}</div>
+      <div class="text-xs text-slate-500 mt-1">${esc(s.ts_window?.[last] || "")}${s.flatline ? ` · <b class="text-crit">identique depuis ${s.window} h</b>` : ""}</div></div>
+    <div class="rounded-lg border-2 border-dashed border-pred bg-blue-50/60 p-3"><div class="text-xs font-semibold uppercase tracking-wide text-pred">Prévision Timestral · modèle</div>
+      <div class="text-3xl font-semibold text-pred mt-1">${fmt(s.q10[last], "")} – ${fmt(s.q90[last], s.unit)}</div>
+      <div class="text-xs text-slate-500 mt-1">valeur la plus probable ${fmt(s.q50[last], s.unit)} · prévue avant la fenêtre</div></div>`;
+  drawChart(s);
+  $("rxs").innerHTML = renderRx(a);
 }
 
-function renderSynoptic() {
-  const by = Object.fromEntries(S.sensors.map(s => [s.tag, s]));
-  const gate = by["ZT-G1"], open = Math.max(4, Math.min(40, gate.latest * 0.6));
-  document.getElementById("synoptic").innerHTML = `
-    <text x="12" y="20" font-size="11" fill="#5d646d">RÉSERVOIR</text>
-    <path d="M10 60 L250 60 L250 210 L10 210 Z" fill="var(--water)"/>
-    <path d="M250 30 L300 30 L330 210 L250 210 Z" fill="#9aa1a9"/>
-    <rect x="300" y="${150}" width="${open}" height="14" fill="${COLORS[gate.state]}"/>
-    <text x="305" y="${145}" font-size="10" fill="#1d2228">vanne 1</text>
-    <path d="M330 170 L470 170 L470 184 L330 184 Z" fill="var(--water)"/>
-    <circle cx="420" cy="177" r="16" fill="#cfd3d8" stroke="#5d646d"/><text x="410" y="181" font-size="10">turb.</text>
-    <path d="M470 184 Q540 200 630 210 L630 230 L470 230 Z" fill="var(--water)"/>
-    <text x="540" y="246" font-size="11" fill="#5d646d">RIVIÈRE AVAL</text>
-    <line x1="60" y1="60" x2="60" y2="96" stroke="#5d646d" stroke-dasharray="3 2"/>
-    <line x1="330" y1="150" x2="330" y2="104" stroke="#5d646d" stroke-dasharray="3 2"/>
-    <line x1="540" y1="200" x2="540" y2="104" stroke="#5d646d" stroke-dasharray="3 2"/>
-    ${sensorBox(by["LT-01"], 20, 96)} ${sensorBox(gate, 272, 60)} ${sensorBox(by["FT-01"], 500, 60)}`;
+function drawChart(s) {
+  chart = chart || echarts.init($("chart"), null, { renderer: "svg" });
+  const h = s.history.length, n = h + s.observed.length;
+  const x = [...(s.ts_history || []), ...(s.ts_window || [])].map(hhmm);
+  const pad = Array(h).fill(null);
+  const realHist = [...s.history, ...Array(s.observed.length).fill(null)];
+  const realWin = [...Array(h - 1).fill(null), s.history[h - 1], ...s.observed];
+  const out = s.observed.map((v, i) => (v < s.q10[i] || v > s.q90[i]) ? [h + i, v] : null).filter(Boolean);
+  chart.setOption({
+    animationDuration: 500, grid: { left: 48, right: 16, top: 30, bottom: 28 },
+    legend: { top: 0, right: 0, textStyle: { fontSize: 11 }, data: ["Mesure réelle", "Prévision médiane", "Prévision q10–q90"] },
+    tooltip: { trigger: "axis", valueFormatter: v => v == null ? "–" : fmt(v, s.unit) },
+    xAxis: { type: "category", data: x, boundaryGap: false, axisLabel: { color: "#64748b", fontSize: 10 } },
+    yAxis: { type: "value", scale: true, axisLabel: { color: "#64748b", fontSize: 10 }, splitLine: { lineStyle: { color: "#eef1f5" } } },
+    series: [
+      { name: "bande-bas", type: "line", data: [...pad, ...s.q10], stack: "band", symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false } },
+      { name: "Prévision q10–q90", type: "line", data: [...pad, ...s.q90.map((v, i) => +(v - s.q10[i]).toFixed(4))], stack: "band", symbol: "none",
+        lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(37,99,235,.18)" }, itemStyle: { color: "rgba(37,99,235,.4)" }, tooltip: { show: false } },
+      { name: "Prévision médiane", type: "line", data: [...pad, ...s.q50], symbol: "none", lineStyle: { color: "#2563eb", type: "dashed", width: 2 }, itemStyle: { color: "#2563eb" },
+        markLine: { symbol: "none", silent: true, lineStyle: { color: "#94a3b8", type: "solid" }, label: { formatter: "début de la prévision", color: "#64748b", fontSize: 10 }, data: [{ xAxis: h }] },
+        markArea: { silent: true, itemStyle: { color: "rgba(148,163,184,.08)" }, data: [[{ xAxis: h }, { xAxis: n - 1 }]] } },
+      { name: "Mesure réelle", type: "line", data: realHist, symbol: "none", lineStyle: { color: "#0f172a", width: 2 }, itemStyle: { color: "#0f172a" } },
+      { name: "Mesure réelle ", type: "line", data: realWin, symbol: "circle", symbolSize: 5, lineStyle: { color: "#0f172a", width: 2.5 }, itemStyle: { color: "#0f172a" } },
+      { name: "Hors prévision", type: "scatter", data: out, symbolSize: 10, itemStyle: { color: "#dc2626" }, z: 5, tooltip: { show: false } },
+    ],
+  }, true);
 }
 
-function renderChart() {
-  const s = S.sensors.find(x => x.tag === selected);
-  const all = [...s.history, ...s.observed, ...s.q10, ...s.q90];
-  let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
-  const n = s.history.length + s.observed.length, W = 640, H = 260, L = 46, R = 10, T = 14, B = 24;
-  const X = i => L + (W - L - R) * i / (n - 1), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
-  const h0 = s.history.length;
-  const line = (arr, off) => arr.map((v, i) => `${i?'L':'M'}${X(i+off).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
-  const band = s.q90.map((v, i) => `${i?'L':'M'}${X(i+h0)} ${Y(v)}`).join(" ") + " " +
-               s.q10.map((v, i) => `L${X(h0+s.q10.length-1-i)} ${Y(s.q10[s.q10.length-1-i])}`).join(" ") + " Z";
-  const ticks = [lo + pad, (lo + hi) / 2, hi - pad].map(v => `<text x="4" y="${Y(v)+4}" font-size="10" fill="#5d646d">${v.toFixed(1)}</text>
-     <line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eceef0"/>`).join("");
-  const pts = s.observed.map((v, i) => { const out = v < s.q10[i] || v > s.q90[i];
-     return `<circle cx="${X(h0+i)}" cy="${Y(v)}" r="${out?4.5:3}" fill="${out?'#c42b1c':'#1d2228'}"/>`; }).join("");
-  document.getElementById("chart").innerHTML = `${ticks}
-    <line x1="${X(h0-0.5)}" x2="${X(h0-0.5)}" y1="${T}" y2="${H-B}" stroke="#8a929b" stroke-dasharray="4 3"/>
-    <text x="${X(h0)-2}" y="${H-8}" font-size="10" fill="#5d646d" text-anchor="end">← historique · fenêtre analysée →</text>
-    <path d="${band}" fill="#1f5fa8" fill-opacity=".14"/>
-    <path d="${line(s.q50, h0)}" fill="none" stroke="#1f5fa8" stroke-dasharray="5 3"/>
-    <path d="${line(s.history, 0)}" fill="none" stroke="#1d2228" stroke-width="1.5"/>
-    <path d="${line(s.observed, h0)}" fill="none" stroke="#1d2228" stroke-width="1.5"/>${pts}
-    <text x="${W-R}" y="${T+2}" font-size="11" text-anchor="end" fill="#1d2228">${s.tag} · ${esc(s.label)} (${esc(s.unit)})</text>`;
-  document.getElementById("legend").innerHTML =
-    `<b>${s.tag}</b> : ${s.points_outside}/${s.window} points hors de la bande q10–q90 prévue par Timestral` +
-    (s.worst_band_widths ? `, jusqu'à <b>${s.worst_band_widths > 10 ? "plus de 10" : s.worst_band_widths}×</b> la largeur de la bande` : "") +
-    (s.flatline ? ` · <b style="color:#c42b1c">valeur figée</b> (variation ${s.spread})` : "") +
-    `. Zone bleue = ce que le modèle attendait (80 % des cas), pointillé = valeur médiane.`;
-}
-
-function renderRx() {
-  const el = document.getElementById("rxs");
-  if (!S.proposals.length) { el.innerHTML = "<p>Aucune proposition. Lancez la démo.</p>"; return; }
-  const order = { pending_approval: 0, approved_simulated: 1, rejected: 2, blocked_by_critic: 3 };
-  const list = [...S.proposals].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
-  el.innerHTML = list.map(p => {
-    const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval";
-    const blocked = p.status === "blocked_by_critic", senior = cr.verdict === "needs_senior";
-    const parts = Object.entries(c.parts).map(([k, v]) =>
-      `<div class="part"><span>${k === "modele" ? "modèle" : k}</span><span class="lvl ${v.level}">${v.level}</span><span class="why">${esc(v.why)}</span></div>`).join("");
-    const crit = [`plage ${cr.range_ok ? "OK" : "hors limites"}`, `runbook ${cr.runbook_conformity}`,
-                  `preuves ${cr.evidence_grounded}`, `réversible ${cr.reversible ? "oui" : "non"}`]
-                 .concat(cr.llm_judge != null ? [`juge Mistral ${cr.llm_judge}`] : []).join(" · ");
+function renderRx(a) {
+  if (!a) return `<p class="text-sm text-slate-500">Pas d'alerte, donc pas de recommandation.</p>`;
+  const list = a.proposals.map(id => S.proposals.find(p => p.id === id)).filter(Boolean)
+    .sort((x, y) => (x.status === "blocked_by_critic") - (y.status === "blocked_by_critic"));
+  if (!list.length) return `<p class="text-sm text-slate-500">Aucune recommandation liée à cette alerte.</p>`;
+  return list.map(p => {
+    const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval", blocked = p.status === "blocked_by_critic";
+    const senior = cr.verdict === "needs_senior", [stTxt, stCls] = STATUS[p.status] || [p.status, "bg-slate-100"];
+    let sp = null; try { sp = p.setpoint ? JSON.parse(p.setpoint) : null; } catch (e) {}
     const risks = (cr.reasons || []).filter(r => /^(block|needs_senior):/.test(r))
-      .map(r => esc(r.replace(/^block:/, "BLOQUANT :").replace(/^needs_senior:/, "senior requis :"))).join("<br>")
-      || "Le critique n'a rien relevé (plage, runbook, preuves, retour arrière OK).";
-    return `<div class="rx ${blocked ? 'blocked' : ''}">
-      <div style="display:flex;justify-content:space-between;gap:6px"><span class="act">${esc(ACTIONS[p.action_type] || p.action_type)}</span>
-      <span class="status">${STATUS[p.status] || esc(p.status)}</span></div>
-      <div class="tgt">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}</div>
-      <dl>
-        <dt>Pourquoi</dt><dd>${esc(p.rationale)}<br>${chips(p.sensors)}</dd>
-        ${setpointRow(p.setpoint)}
-        <dt>Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
-        <dt>Ce qui peut mal tourner</dt><dd>${risks}</dd>
-        <dt>Retour arrière</dt><dd>${esc(p.rollback) || "<b style='color:#c42b1c'>aucun</b>"}</dd>
+      .map(r => esc(r.replace(/^block:/, "Bloquant :").replace(/^needs_senior:/, "Senior requis :")));
+    const parts = Object.entries(c.parts).map(([k, v]) => `<div class="flex gap-2 text-xs"><span class="w-14 shrink-0 text-slate-500">${k === "modele" ? "modèle" : k}</span>
+      <span class="w-16 shrink-0 font-semibold ${LVL[v.level].split(" ")[0]}">${v.level}</span><span class="text-slate-500">${esc(v.why)}</span></div>`).join("");
+    const also = p.sensors.filter(t => t !== a.tag);
+    return `<article class="rounded-lg border ${blocked ? "border-red-200 bg-red-50/40" : "border-slate-200"} p-4">
+      <div class="flex flex-wrap items-start gap-2"><div class="font-semibold text-[15px] leading-snug">${esc(ACTIONS[p.action_type] || p.action_type)}</div>
+        <span class="ml-auto text-xs px-2 py-0.5 rounded ${stCls}">${stTxt}</span></div>
+      <div class="text-xs text-slate-500 mt-0.5">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}${also.length ? ` · concerne aussi ${also.map(t => `<button class="tag text-pred underline" data-tag="${t}">${t}</button>`).join(" ")}` : ""}</div>
+      ${sp && sp.value != null ? `<div class="mt-2 inline-flex items-center gap-2 text-sm rounded-md bg-slate-100 px-2.5 py-1"><span class="text-slate-500">Consigne</span><b>${fmt(sp.current ?? "?", "")} → ${fmt(sp.value, sp.unit || "")}</b></div>` : ""}
+      <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm mt-3">
+        <dt class="text-slate-500">Pourquoi</dt><dd>${esc(p.rationale)}</dd>
+        <dt class="text-slate-500">Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
+        <dt class="text-slate-500">Risques</dt><dd>${risks.length ? risks.join("<br>") : "Le critique n'a rien relevé (plage, runbook, preuves, retour arrière)."}</dd>
+        <dt class="text-slate-500">Retour arrière</dt><dd>${esc(p.rollback) || `<b class="text-crit">aucun</b>`}</dd>
       </dl>
-      <div class="conf">Confiance : <span class="lvl ${c.global}">${c.global}</span>
-        <span style="color:#5d646d;font-size:12px">(limitée par : ${c.weakest === "modele" ? "modèle" : c.weakest})</span>${parts}
-        <div class="crit">Critique : ${crit}</div></div>
-      <div class="btns">
-        ${pending ? `<button class="approve" onclick="decide('${p.id}', true, ${senior})">${senior ? "Approuver (senior)" : "Approuver"}</button>
-                     <button onclick="escalate('${p.id}')">Escalader</button>
-                     <button class="reject" onclick="decide('${p.id}', false, false)">Rejeter</button>`
-                  : `<span style="font-size:12px;color:#5d646d">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvé" : ""}</span>`}
-      </div>
-      ${p.trace_url ? `<div style="margin-top:6px"><a class="trace" href="${esc(p.trace_url)}" target="_blank" rel="noopener">Voir la trace Langfuse (agents, critique, décision) ↗</a></div>`
-                    : `<div style="margin-top:6px;font-size:12px;color:#5d646d">Trace Langfuse : clés absentes en local</div>`}
-    </div>`;
-  }).join("");
+      <details class="mt-3"><summary class="cursor-pointer list-none flex flex-wrap items-center gap-2 text-sm">
+        <span>Confiance</span><span class="px-2 py-0.5 rounded font-semibold text-xs ${LVL[c.global]}">${c.global}</span>
+        <span class="text-xs text-slate-500">limitée par le ${c.weakest === "modele" ? "modèle" : c.weakest} · détail ▾</span></summary>
+        <div class="mt-2 space-y-1">${parts}<div class="text-xs text-slate-400 pt-1">Critique : plage ${cr.range_ok ? "OK" : "hors limites"} · runbook ${cr.runbook_conformity} · preuves ${cr.evidence_grounded} · réversible ${cr.reversible ? "oui" : "non"}${cr.llm_judge != null ? ` · juge Mistral ${cr.llm_judge}` : ""}</div></div></details>
+      <div class="flex flex-wrap items-center gap-2 mt-3">
+        ${pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="px-3.5 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium">${senior ? "Approuver (senior)" : "Approuver"}</button>
+          <button data-act="escalate" data-id="${p.id}" class="px-3.5 py-1.5 rounded-md border border-slate-300 hover:bg-slate-50 text-sm font-medium">Escalader</button>
+          <button data-act="reject" data-id="${p.id}" class="px-3.5 py-1.5 rounded-md border border-red-300 text-red-700 hover:bg-red-50 text-sm font-medium">Rejeter</button>`
+          : `<span class="text-xs text-slate-500">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvée" : ""}</span>`}
+        <span class="ml-auto text-xs">${p.trace_url ? `<a class="text-pred hover:underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">Trace Langfuse ↗</a>` : p.trace_id ? `<span class="text-slate-400">trace Langfuse ${esc(p.trace_id.slice(0, 8))}…</span>` : ""}</span>
+      </div></article>`; }).join("");
 }
 
-function setpointRow(raw) {
-  if (!raw) return "";
-  let sp; try { sp = JSON.parse(raw); } catch { return ""; }
-  if (!sp || sp.value == null) return "";
-  return `<dt>Consigne</dt><dd><b>${esc(sp.kind)} : ${esc(sp.current ?? "?")} → ${esc(sp.value)} ${esc(sp.unit ?? "")}</b></dd>`;
+function renderDam() {
+  const by = Object.fromEntries(S.sensors.map(s => [s.tag, s]));
+  const col = st => st === "anomalie" ? "#dc2626" : st === "suspect" ? "#d97706" : "#64748b";
+  const selTag = S.alerts.find(a => a.id === sel)?.tag;
+  const pin = (tag, x, y, lx, ly) => { const s = by[tag], c = col(s.state), on = tag === selTag;
+    return `<g data-tag="${tag}" style="cursor:pointer">
+      <line x1="${x}" y1="${y}" x2="${lx + 36}" y2="${ly + 26}" stroke="${c}" stroke-width="1"/>
+      <circle cx="${x}" cy="${y}" r="4.5" fill="${c}" stroke="#fff" stroke-width="1.5"/>
+      <rect x="${lx}" y="${ly}" width="76" height="26" rx="5" fill="#fff" stroke="${on ? "#0f172a" : c}" stroke-width="${on ? 2.5 : 1.5}"/>
+      <text x="${lx + 6}" y="${ly + 11}" font-size="8" font-family="JetBrains Mono" font-weight="600" fill="#0f172a">${tag}${s.flatline ? " · figé" : ""}</text>
+      <text x="${lx + 6}" y="${ly + 21}" font-size="8" font-family="Inter" fill="${c}">${fmt(s.latest, s.unit)}</text></g>`; };
+  const g = by["ZT-G1"], open = Math.max(3, Math.min(16, g.latest / 6));
+  $("dam").innerHTML = `
+    <defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#93c5fd"/><stop offset="1" stop-color="#1e3a8a"/></linearGradient>
+      <linearGradient id="c" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cbd5e1"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient></defs>
+    <rect width="320" height="200" fill="url(#sky)" rx="8"/>
+    <path d="M0 176 L320 176 L320 200 L0 200 Z" fill="#a8a29e"/>
+    <path d="M0 80 L150 80 L150 176 L0 176 Z" fill="url(#w)" opacity=".9"/>
+    <path d="M0 80 Q40 77 80 80 T150 80" fill="none" stroke="#dbeafe" stroke-width="1"/>
+    <path d="M146 52 L168 52 L206 176 L146 176 Z" fill="url(#c)" stroke="#64748b" stroke-width=".8"/>
+    <rect x="144" y="48" width="26" height="5" fill="#475569"/>
+    <rect x="150" y="${150 - open}" width="10" height="${open}" fill="${col(g.state)}"/>
+    <path d="M160 150 L232 166 L232 172 L160 158 Z" fill="#475569"/>
+    <rect x="226" y="148" width="34" height="28" rx="2" fill="#e2e8f0" stroke="#64748b"/>
+    <circle cx="243" cy="164" r="7" fill="none" stroke="#475569" stroke-width="1.5"/>
+    <text x="243" y="145" font-size="7" text-anchor="middle" fill="#64748b">centrale</text>
+    <path d="M206 176 Q260 170 320 176 L320 186 L206 186 Z" fill="#3b82f6" opacity=".7"/>
+    <text x="8" y="170" font-size="8" fill="#e0f2fe">réservoir</text><text x="300" y="196" font-size="7" fill="#57534e">aval</text>
+    ${pin("LT-01", 60, 80, 18, 26)} ${pin("ZT-G1", 155, 146, 176, 8)} ${pin("FT-01", 280, 180, 236, 104)}`;
 }
 
-function select(tag) { selected = tag; renderSynoptic(); renderChart(); }
+function renderHyps() {
+  $("hyps").innerHTML = S.hypotheses.map(h => `<div class="rounded-md border border-slate-200 p-2.5">
+    <div class="flex items-start gap-2"><span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded whitespace-nowrap ${HYP[h.status] || ""}">${esc(h.status)}</span>
+      <span class="text-sm font-medium leading-snug">${esc(h.title)}</span></div>
+    <div class="text-xs text-slate-500 mt-1">${esc(h.evidence)}</div>
+    <div class="mt-1">${h.sensors.map(t => `<button data-tag="${t}" class="tag text-[10px] px-1.5 py-0.5 mr-1 rounded bg-slate-100 text-pred hover:bg-blue-100">${t}</button>`).join("")}</div></div>`).join("");
+}
 
-async function decide(id, approve, senior) {
+function selectTag(tag) { const a = S.alerts.find(x => x.tag === tag); if (a) { sel = a.id; render(); } else toast(`${tag} : aucune alerte, capteur dans sa prévision.`); }
+
+async function act(kind, id, senior) {
+  const p = S.proposals.find(x => x.id === id);
+  if (OFFLINE) {
+    if (kind === "escalate") return toast("Escaladée vers l'astreinte senior. La recommandation reste en attente.");
+    p.status = kind === "approve" ? "approved_simulated" : "rejected"; p.decided_by = senior ? "opérateur senior" : "opérateur local";
+    toast(kind === "approve" ? "Approuvée. En production : score human_approval sur la trace Langfuse, puis exécution." : "Rejetée et enregistrée."); return render();
+  }
+  if (kind === "escalate") {
+    await fetch(`/api/approvals/${id}/escalate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviewer: "operateur-local", note: "escalade vers l'astreinte senior" }) });
+    return toast("Escaladée vers l'astreinte senior (enregistré sur la trace Langfuse).");
+  }
   const r = await fetch(`/api/approvals/${id}/decide`, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ approve, senior, reviewer: senior ? "operateur-senior" : "operateur-local" }) });
-  if (!r.ok) alertBox((await r.json()).detail);
+    body: JSON.stringify({ approve: kind === "approve", senior, reviewer: senior ? "operateur-senior" : "operateur-local" }) });
+  if (!r.ok) toast((await r.json()).detail); else toast(kind === "approve" ? "Approuvée (exécution simulée)." : "Rejetée.");
   load();
 }
-async function escalate(id) {
-  await fetch(`/api/approvals/${id}/escalate`, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reviewer: "operateur-local", note: "escalade vers l'astreinte senior" }) });
-  alertBox("Escaladé vers l'astreinte senior (enregistré sur la trace Langfuse). La proposition reste en attente.");
-}
-function alertBox(msg) {
-  const d = document.createElement("div");
-  d.textContent = msg; d.style.cssText = "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#2b3138;color:#fff;padding:10px 16px;border-radius:6px;z-index:9";
-  document.body.appendChild(d); setTimeout(() => d.remove(), 4000);
-}
+
 async function runDemo() {
-  document.body.style.cursor = "wait";
-  alertBox("Démo lancée : historique normal, attaque injectée, agents Mistral puis critique. Compter 1 à 3 minutes.");
+  if (OFFLINE) { S = null; await load(); return toast("Instantané réinitialisé."); }
+  toast("Démo lancée : historique, attaque injectée, agents Mistral puis critique. Compter 1 à 3 minutes.");
   const r = await fetch("/api/operator/demo", { method: "POST" });
-  document.body.style.cursor = "";
-  if (!r.ok) alertBox("Démo en échec : " + (await r.text()).slice(0, 200));
+  if (!r.ok) toast("Démo en échec : " + (await r.text()).slice(0, 160));
   load();
 }
+window.runDemo = runDemo;
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-alert],[data-tag],[data-act]"); if (!b) return;
+  if (b.dataset.alert) { sel = b.dataset.alert; render(); }
+  else if (b.dataset.act) act(b.dataset.act, b.dataset.id, b.dataset.senior === "true");
+  else if (b.dataset.tag) selectTag(b.dataset.tag);
+});
+const ro = new ResizeObserver(() => chart && chart.resize()); ro.observe($("chart"));
 load();
+}
 </script>
 </body>
 </html>
