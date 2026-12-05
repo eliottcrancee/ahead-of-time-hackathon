@@ -1,38 +1,60 @@
+"""Minimal ClickHouse (HAI 23.05) -> Timestral forecast demo."""
+
+from __future__ import annotations
+
 import numpy as np
 from timestral import TimestralForecaster
 
-forecaster = TimestralForecaster.from_pretrained(
-    "mistralai/Timestral-209M", device="cpu"
-)
+from amont.ingest_hai import get_client
 
-T, H = 168, 24  # 7 jours d'historique horaire -> horizon 24h
-context = np.sin(np.linspace(0, 14 * np.pi, T))[None, None, :] + 50.0  # (B=1, V=1, T)
+HORIZON = 15  # 15 minutes held out to compare forecast vs actual
 
-# Covariable connue uniquement sur le passé (ex: humidité / débit mesuré)
-past_cov = np.random.normal(0.5, 0.1, size=(1, 1, T))
+client = get_client()
+try:
+    df = client.query_df(
+        """
+        SELECT
+            toStartOfMinute(ts) AS minute,
+            max(label) AS attack,
+            avg(P3_LIT01) AS water_level,
+            avg(P3_FIT01) AS water_flow
+        FROM hai_23_05
+        WHERE split = 'test1'
+        GROUP BY minute
+        ORDER BY minute
+        LIMIT 240
+        """
+    )
+finally:
+    client.close()
 
-# Covariables connues passé + futur (ex: pluie prévue + indicateur week-end 0/1)
-known_cov = np.zeros((1, 2, T + H), dtype=np.float32)
-known_cov[0, 0, :] = np.maximum(0.0, np.sin(np.linspace(0, 8, T + H)))  # pluie mm/h
-known_cov[0, 1, ::24] = 1.0  # flag binaire
+target = df["water_level"].to_numpy(dtype=np.float32)
+flow = df["water_flow"].to_numpy(dtype=np.float32)
+actual = target[-HORIZON:]
 
-# Covariable catégorielle connue (ex: régime tarifaire / mode vanne 0, 1, 2)
-cat_known = np.zeros((1, 1, T + H), dtype=np.float32)
-cat_known[0, 0, -H:] = 2.0
-
+forecaster = TimestralForecaster.from_pretrained("mistralai/Timestral-28M", device="cpu")
 out = forecaster.forecast(
-    context,
-    prediction_length=H,
-    past_covariates=past_cov,
-    known_covariates=known_cov,
-    categorical_known_covariates=cat_known,
-    symmetric_averaging=False,  # 2x plus rapide, pas de symétrisation forcée
-    clip_nonnegative=False,  # autorise les valeurs négatives si besoin
+    context=target[:-HORIZON],
+    prediction_length=HORIZON,
+    past_covariates=flow[:-HORIZON][None, None, :],
+    symmetric_averaging=False,
+    clip_nonnegative=False,
 )
 
 q10 = out.quantile(0.1)[0, 0].numpy()
 q50 = out.median[0, 0].numpy()
 q90 = out.quantile(0.9)[0, 0].numpy()
 
-print(q10)
-print(q50)
+print(f"Loaded {len(df)} min from ClickHouse hai_23_05 (split='test1') | target=P3_LIT01")
+print(f"{'step':>4} {'minute':>19} {'actual':>9} {'q10':>9} {'q50':>9} {'q90':>9} {'in_band':>8} {'attack':>6}")
+for i in range(HORIZON):
+    row = df.iloc[len(df) - HORIZON + i]
+    in_band = q10[i] <= actual[i] <= q90[i]
+    print(
+        f"t+{i+1:<2} {str(row['minute']):>19} "
+        f"{actual[i]:9.1f} {q10[i]:9.1f} {q50[i]:9.1f} {q90[i]:9.1f} "
+        f"{str(in_band):>8} {int(row['attack']):>6}"
+    )
+
+mae = float(np.mean(np.abs(q50 - actual)))
+print(f"\nMAE (q50 vs actual): {mae:.2f}")
