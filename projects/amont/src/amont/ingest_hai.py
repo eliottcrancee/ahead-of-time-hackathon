@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import clickhouse_connect
@@ -19,6 +20,10 @@ SPLITS: dict[str, tuple[str, str | None]] = {
     "test1": ("hai-test1.csv", "label-test1.csv"),
     "test2": ("hai-test2.csv", "label-test2.csv"),
 }
+
+# Last day present in the HAI 23.05 timestamps; used to shift `ts` so the
+# ingested series ends on the requested end date (default: today).
+SOURCE_END_DATE = date(2022, 8, 25)
 
 
 def load_env() -> dict[str, str]:
@@ -55,12 +60,12 @@ def build_csv_structure(sensor_cols: list[str]) -> str:
     return ", ".join(cols)
 
 
-def ensure_hai_table(client: clickhouse_connect.driver.Client, sensor_cols: list[str]) -> None:
-    """Create hai_23_05 table with all 86 sensor columns typed explicitly as Float64."""
+def ensure_observations_table(client: clickhouse_connect.driver.Client, sensor_cols: list[str]) -> None:
+    """Create observations table with all 86 sensor columns typed explicitly as Float64."""
     sensor_ddl = ",\n    ".join(f"`{c}` Float64" for c in sensor_cols)
     client.command(
         f"""
-        CREATE TABLE IF NOT EXISTS hai_23_05 (
+        CREATE TABLE IF NOT EXISTS observations (
             split LowCardinality(String),
             label UInt8,
             ts DateTime('UTC'),
@@ -77,20 +82,22 @@ def ingest_splits(
     splits: list[str],
     *,
     force: bool = False,
+    day_shift: int = 0,
 ) -> None:
     sensor_cols = get_sensor_columns(client)
     csv_structure = build_csv_structure(sensor_cols)
 
     if force:
-        client.command("DROP TABLE IF EXISTS hai_23_05")
-    ensure_hai_table(client, sensor_cols)
+        print("EMPTYING TABLES")
+        client.command("DROP TABLE IF EXISTS observations")
+    ensure_observations_table(client, sensor_cols)
 
     for split in splits:
         if split not in SPLITS:
             raise ValueError(f"Unknown split {split!r}; expected one of {list(SPLITS)}")
 
         existing = int(
-            client.command(f"SELECT count() FROM hai_23_05 WHERE split = '{split}'")
+            client.command(f"SELECT count() FROM observations WHERE split = '{split}'")
         )
         if existing > 0:
             print(f"[skip] split={split} already has {existing:,} rows")
@@ -103,38 +110,48 @@ def ingest_splits(
         if label_file is None:
             client.command(
                 f"""
-                INSERT INTO hai_23_05
+                INSERT INTO observations
                 SELECT
                     '{split}' AS split,
                     toUInt8(0) AS label,
-                    timestamp AS ts,
+                    timestamp + toIntervalDay({day_shift}) AS ts,
                     * EXCEPT (timestamp)
                 FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', '{csv_structure}')
                 """
             )
         else:
+            # The label files' timestamps are truncated to the minute upstream
+            # (one label row per data row, minute repeated ~60x), so joining on
+            # timestamp duplicates the data rows landing exactly at second :00.
+            # The i-th label row matches the i-th data row: join positionally.
             client.command(
                 f"""
-                INSERT INTO hai_23_05
+                INSERT INTO observations
                 SELECT
                     '{split}' AS split,
                     toUInt8(coalesce(l.label, 0)) AS label,
-                    d.timestamp AS ts,
-                    d.* EXCEPT (timestamp)
-                FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', '{csv_structure}') AS d
-                LEFT JOIN url('{BASE_URL}/{label_file}', 'CSVWithNames', 'timestamp DateTime, label UInt8') AS l
-                    ON d.timestamp = l.timestamp
+                    d.timestamp + toIntervalDay({day_shift}) AS ts,
+                    d.* EXCEPT (timestamp, _row)
+                FROM (
+                    SELECT *, rowNumberInAllBlocks() AS _row
+                    FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', '{csv_structure}')
+                ) AS d
+                LEFT JOIN (
+                    SELECT label, rowNumberInAllBlocks() AS _row
+                    FROM url('{BASE_URL}/{label_file}', 'CSVWithNames', 'timestamp DateTime, label UInt8')
+                ) AS l ON d._row = l._row
                 """
             )
 
         dt = time.perf_counter() - t0
         inserted = int(
-            client.command(f"SELECT count() FROM hai_23_05 WHERE split = '{split}'")
+            client.command(f"SELECT count() FROM observations WHERE split = '{split}'")
         )
         print(f"[done] split={split}: {inserted:,} rows in {dt:.1f}s", flush=True)
 
 
 def main() -> None:
+    print("setup")
     parser = argparse.ArgumentParser(description="Ingest HAI 23.05 into ClickHouse Cloud")
     parser.add_argument(
         "--splits",
@@ -142,12 +159,26 @@ def main() -> None:
         default=list(SPLITS.keys()),
         help="Subset of splits to ingest (default: all 6 splits)",
     )
-    parser.add_argument("--force", action="store_true", help="Drop and recreate hai_23_05")
+    parser.add_argument("--force", action="store_true", help="Drop and recreate observations")
+    parser.add_argument(
+        "--end-date",
+        default=None,
+        help="Last day for the shifted 'ts' column, YYYY-MM-DD (default: today). "
+        "Use --end-date 2022-08-25 to keep the original timestamps.",
+    )
     args = parser.parse_args()
+
+    if args.end_date is None:
+        # "Today" in UTC, to match the ts column's timezone (DateTime('UTC'))
+        end_date = datetime.now(timezone.utc).date()
+    else:
+        end_date = date.fromisoformat(args.end_date)
+    day_shift = (end_date - SOURCE_END_DATE).days
 
     client = get_client()
     try:
-        ingest_splits(client, args.splits, force=args.force)
+        print(f"[shift] ts shifted by {day_shift:+d} days -> ends {end_date.isoformat()}")
+        ingest_splits(client, args.splits, force=args.force, day_shift=day_shift)
         summary = client.query_df(
             """
             SELECT
@@ -156,12 +187,12 @@ def main() -> None:
                 sum(label) AS attack_rows,
                 min(ts) AS start_ts,
                 max(ts) AS end_ts
-            FROM hai_23_05
+            FROM observations
             GROUP BY split
             ORDER BY split
             """
         )
-        print("\n=== hai_23_05 summary ===")
+        print("\n=== observations summary ===")
         print(summary.to_string(index=False))
     finally:
         client.close()
