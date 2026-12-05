@@ -9,11 +9,9 @@ Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response acro
 ├── AGENTS.md                        # Règles & pièges SDK vérifiés (Antigravity / Vibe / Paseo)
 ├── HACKATHON_GUIDE.md               # Horaires officiels, barème jury & règles
 ├── docs/                            # Slides officielles, specs & notes
-├── datasets/                        # Données brutes locales (gitignored)
 └── projects/
-    ├── amont/                       # Serveur temps réel Timestral + worker d'agents Mistral (uv + pyproject.toml)
-    ├── backtest-langfuse/           # Publie les résultats du backtest dans un dataset Langfuse
-    └── starter-forecast-prescribe/  # Starter + Move 4 (agents lecture seule, critic, HITL) — voir MOVE4_READONLY_CRITIC.md
+    ├── amont/                       # Projet principal Python (uv + pyproject.toml)
+    └── backtest-langfuse/           # Publication des évaluations backtest dans Langfuse
 ```
 
 ## Quickstart (`projects/amont`)
@@ -25,8 +23,8 @@ git clone https://github.com/eliottcrancee/ahead-of-time-hackathon.git
 cd ahead-of-time-hackathon/projects/amont
 
 uv sync
-uv run python -m amont.ingest_hai
-uv run python demo_timestral.py
+./run.sh        # Terminal 1 : FastAPI + Timestral-28M + Agent Mistral Large 4 + UI /operator
+./live.sh       # Terminal 2 : stream temps réel ClickHouse (observations 1 Hz)
 ```
 
 ## Règles non négociables du hackathon
@@ -38,6 +36,8 @@ uv run python demo_timestral.py
 ## How we meet the rules
 
 Evidence over polish: each row points to the file or endpoint that proves the claim. "partial" means we do not fully meet it.
+
+Note (freeze, commit `0449279`): `projects/starter-forecast-prescribe` was removed from `main`; the operator screen now lives in `projects/amont` (`/operator`). Lines below that cite the starter (`ro-check`, `MOVE4_READONLY_CRITIC.md`, chDB) describe code that is only in the git history, not in the frozen tree.
 
 | Ground rule | Status | Where to check |
 |---|---|---|

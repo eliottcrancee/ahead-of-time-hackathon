@@ -503,10 +503,16 @@ def call_mistral_large_4(
         "5. Si le verdict du Critic est INSUFFICIENT_EVIDENCE, la phrase de décision DOIT être : "
         "'escalate to a human, no action' et tu ne prescris aucune action sur le terrain. "
         "Si le Critic dit DOWNGRADE, prescris une action plus prudente.\n"
-        "6. Réponds UNIQUEMENT en JSON valide avec les clés exactes :\n"
+        "6. Sois très concret et opérationnel pour l'opérateur terrain : indique EXACTEMENT quoi faire étape par étape "
+        "(quels capteurs contrôler, quelles vannes/consignes ajuster, quel segment isoler ou procédure tempête appliquer).\n"
+        "7. Réponds UNIQUEMENT en JSON valide avec les clés exactes :\n"
         '{"verdict": "CONFIRMED_ATTACK|EXTERNAL_WEATHER_EVENT|FALSE_POSITIVE|UNCERTAIN_MONITOR", '
         '"confidence": 0.0, "reasoning": "...", "projected_impact": "...", '
-        '"recommended_action": "...", "safety_guardrails": "...", "source_url": "..."}'
+        '"recommended_action": "Résumé court de l\'action principale", '
+        '"recommendations": ['
+        '{"step": 1, "action": "Action concrète courte", "target": "Capteur/Vanne/Zone", '
+        '"instruction": "Quoi faire précisément (consigne, seuil, vérification)", "risk": "Faible|Modéré|Élevé"}'
+        '], "safety_guardrails": "...", "source_url": "..."}'
     )
     user_payload = {
         "alert_id": alert["alert_id"],
@@ -621,6 +627,29 @@ def process_alert(
     # Step 8: assemble the prescription and write it to `prescriptions` (pending human approval).
     reasoning = str(decision.get("reasoning", ""))
     reasoning += f" [critic={critic.get('verdict')}: {critic.get('reason', '')}]"
+    raw_rec_action = str(decision.get("recommended_action", "")).strip()
+    raw_steps = decision.get("recommendations")
+    steps_clean: list[dict[str, Any]] = []
+    if isinstance(raw_steps, list):
+        for idx, item in enumerate(raw_steps, 1):
+            if isinstance(item, dict):
+                steps_clean.append({
+                    "step": int(item.get("step") or idx),
+                    "action": str(item.get("action") or raw_rec_action or "Action opérateur"),
+                    "target": str(item.get("target") or alert["top_sensor"]),
+                    "instruction": str(item.get("instruction") or ""),
+                    "risk": str(item.get("risk") or "Modéré"),
+                })
+    if not steps_clean and raw_rec_action:
+        steps_clean.append({
+            "step": 1,
+            "action": raw_rec_action,
+            "target": str(alert["top_sensor"]),
+            "instruction": str(decision.get("safety_guardrails") or "Appliquer sous contrôle opérateur."),
+            "risk": "Modéré",
+        })
+    rec_payload = json.dumps({"summary": raw_rec_action or (steps_clean[0]["action"] if steps_clean else ""), "steps": steps_clean}, ensure_ascii=False)
+
     prescription = {
         "alert_id": alert["alert_id"],
         "model_id": MISTRAL_MODEL,
@@ -630,7 +659,7 @@ def process_alert(
         "source_url": source_url,
         "reasoning": reasoning,
         "projected_impact": str(decision.get("projected_impact", "")),
-        "recommended_action": str(decision.get("recommended_action", "")),
+        "recommended_action": rec_payload,
         "safety_guardrails": str(decision.get("safety_guardrails", "Validation humaine requise avant toute action.")),
         "langfuse_trace_id": trace_id,
         "estimated_cost_usd": cost_usd,
