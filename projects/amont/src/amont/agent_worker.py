@@ -255,10 +255,16 @@ def call_mistral_large_4(
         "physique avec les capteurs déviants, choisis le verdict 'EXTERNAL_WEATHER_EVENT', prescris une "
         "procédure tempête adaptée, et CITE obligatoirement l'URL exacte fournie dans source_url.\n"
         "3. NOTHING TOUCHES THE REAL WORLD UNSUPERVISED : toute action reste soumise à validation humaine.\n"
-        "4. Réponds UNIQUEMENT en JSON valide avec les clés exactes :\n"
+        "4. Sois très concret et opérationnel pour l'opérateur terrain : indique EXACTEMENT quoi faire étape par étape "
+        "(quels capteurs contrôler, quelles vannes/consignes ajuster, quel segment isoler ou procédure tempête appliquer).\n"
+        "5. Réponds UNIQUEMENT en JSON valide avec les clés exactes :\n"
         '{"verdict": "CONFIRMED_ATTACK|EXTERNAL_WEATHER_EVENT|FALSE_POSITIVE|UNCERTAIN_MONITOR", '
         '"confidence": 0.0, "reasoning": "...", "projected_impact": "...", '
-        '"recommended_action": "...", "safety_guardrails": "...", "source_url": "..."}'
+        '"recommended_action": "Résumé court de l\'action principale", '
+        '"recommendations": ['
+        '{"step": 1, "action": "Action concrète courte", "target": "Capteur/Vanne/Zone", '
+        '"instruction": "Quoi faire précisément (consigne, seuil, vérification)", "risk": "Faible|Modéré|Élevé"}'
+        '], "safety_guardrails": "...", "source_url": "..."}'
     )
 
     user_payload = {
@@ -328,6 +334,29 @@ def process_alert(mistral: Mistral, alert: dict[str, Any], find_hurricane: bool)
     except Exception as exc:
         logger.warning("Langfuse scoring warning: %s", exc)
 
+    raw_rec_action = str(decision.get("recommended_action", "")).strip()
+    raw_steps = decision.get("recommendations")
+    steps_clean: list[dict[str, Any]] = []
+    if isinstance(raw_steps, list):
+        for idx, item in enumerate(raw_steps, 1):
+            if isinstance(item, dict):
+                steps_clean.append({
+                    "step": int(item.get("step") or idx),
+                    "action": str(item.get("action") or raw_rec_action or "Action opérateur"),
+                    "target": str(item.get("target") or alert["top_sensor"]),
+                    "instruction": str(item.get("instruction") or ""),
+                    "risk": str(item.get("risk") or "Modéré"),
+                })
+    if not steps_clean and raw_rec_action:
+        steps_clean.append({
+            "step": 1,
+            "action": raw_rec_action,
+            "target": str(alert["top_sensor"]),
+            "instruction": str(decision.get("safety_guardrails") or "Appliquer sous contrôle opérateur."),
+            "risk": "Modéré",
+        })
+    rec_payload = json.dumps({"summary": raw_rec_action or (steps_clean[0]["action"] if steps_clean else ""), "steps": steps_clean}, ensure_ascii=False)
+
     prescription = {
         "alert_id": alert["alert_id"],
         "model_id": MISTRAL_MODEL,
@@ -337,7 +366,7 @@ def process_alert(mistral: Mistral, alert: dict[str, Any], find_hurricane: bool)
         "source_url": source_url,
         "reasoning": str(decision.get("reasoning", "")),
         "projected_impact": str(decision.get("projected_impact", "")),
-        "recommended_action": str(decision.get("recommended_action", "")),
+        "recommended_action": rec_payload,
         "safety_guardrails": str(decision.get("safety_guardrails", "Validation humaine requise avant toute action.")),
         "langfuse_trace_id": trace_id,
         "estimated_cost_usd": cost_usd,

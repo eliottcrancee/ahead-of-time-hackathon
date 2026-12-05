@@ -9,10 +9,9 @@ Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response acro
 ├── AGENTS.md                        # Règles & pièges SDK vérifiés (Antigravity / Vibe / Paseo)
 ├── HACKATHON_GUIDE.md               # Horaires officiels, barème jury & règles
 ├── docs/                            # Slides officielles, specs & notes
-├── datasets/                        # Données brutes locales (gitignored)
 └── projects/
     ├── amont/                       # Projet principal Python (uv + pyproject.toml)
-    └── starter-forecast-prescribe/  # Starter + Move 4 (agents lecture seule, critic, HITL) — voir MOVE4_READONLY_CRITIC.md
+    └── backtest-langfuse/           # Publication des évaluations backtest dans Langfuse
 ```
 
 ## Quickstart (`projects/amont`)
@@ -24,8 +23,8 @@ git clone https://github.com/eliottcrancee/ahead-of-time-hackathon.git
 cd ahead-of-time-hackathon/projects/amont
 
 uv sync
-uv run python -m amont.ingest_hai
-uv run python demo_timestral.py
+./run.sh        # Terminal 1 : FastAPI + Timestral-28M + Agent Mistral Large 4 + UI /operator
+./live.sh       # Terminal 2 : stream temps réel ClickHouse (observations 1 Hz)
 ```
 
 ## Règles non négociables du hackathon

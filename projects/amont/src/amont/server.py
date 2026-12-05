@@ -246,12 +246,9 @@ def fetch_recent_observations(sensors: list[str], cutoff_ts: datetime | None = N
 
 
 def fetch_prior_predictions(target_ts: datetime) -> dict[str, dict[str, float]]:
-    """Fetch the most recent prediction emitted BEFORE `target_ts` for each sensor."""
+    """Fetch the 60s-horizon prior Timestral forecast (run_ts <= target_ts - 50s, fallback < target_ts)."""
     ts_str = target_ts.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    client = get_client()
-    try:
-        df = client.query_df(
-            f"""
+    base_select = f"""
             SELECT
                 sensor,
                 argMax(q01, run_ts) AS q01,
@@ -262,10 +259,16 @@ def fetch_prior_predictions(target_ts: datetime) -> dict[str, dict[str, float]]:
                 max(run_ts) AS pred_run_ts
             FROM {PREDICTIONS_TABLE}
             WHERE target_ts = toDateTime('{ts_str}', 'UTC')
-              AND run_ts < toDateTime('{ts_str}', 'UTC')
-            GROUP BY sensor
-            """
+    """
+    client = get_client()
+    try:
+        df = client.query_df(
+            base_select + f" AND run_ts <= toDateTime('{ts_str}', 'UTC') - INTERVAL 50 SECOND GROUP BY sensor"
         )
+        if df.empty:
+            df = client.query_df(
+                base_select + f" AND run_ts < toDateTime('{ts_str}', 'UTC') GROUP BY sensor"
+            )
     finally:
         client.close()
 

@@ -8,14 +8,32 @@ HOST="${AMONT_HOST:-127.0.0.1}"
 PORT="${AMONT_PORT:-8000}"
 WEB_MODE="${AMONT_WEB_MODE:-alternate}"
 
+for arg in "$@"; do
+  case "$arg" in
+    --active-ouragan)
+      WEB_MODE="hurricane"
+      ;;
+    -h|--help)
+      echo "Usage: ./run.sh [--active-ouragan]"
+      echo "  --active-ouragan   Force agent_worker en mode hurricane (bulletin Ouragan Atlas dès la 1re alerte)"
+      exit 0
+      ;;
+    *)
+      echo "Option inconnue: $arg" >&2
+      echo "Usage: ./run.sh [--active-ouragan]" >&2
+      exit 1
+      ;;
+  esac
+done
+
 mkdir -p logs
 
 if [[ "${AMONT_NO_RESET:-0}" != "1" ]]; then
-  echo "[amont] Resetting ClickHouse tables: predictions, alerts, prescriptions ..."
+  echo "[amont] Resetting ClickHouse tables: observations, predictions, alerts, prescriptions ..."
   uv run python -c "
 from amont.ingest_hai import get_client
 c = get_client()
-for t in ('predictions', 'alerts', 'prescriptions'):
+for t in ('observations', 'predictions', 'alerts', 'prescriptions'):
     c.command(f'TRUNCATE TABLE IF EXISTS {t}')
 c.close()
 print('[amont] Tables reset to 0.')
