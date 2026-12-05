@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import clickhouse_connect
+import pandas as pd
 from dotenv import dotenv_values
 
 BASE_URL = "https://media.githubusercontent.com/media/icsdataset/hai/master/hai-23.05"
@@ -72,11 +73,68 @@ def ensure_hai_table(client: clickhouse_connect.driver.Client, sensor_cols: list
     )
 
 
+def _ingest_with_reconstructed_labels(
+    client: clickhouse_connect.driver.Client,
+    split: str,
+    data_file: str,
+    label_file: str,
+    csv_structure: str,
+) -> None:
+    """Handle label CSVs whose timestamps were truncated to minutes (e.g. label-test2.csv)."""
+    label_df = pd.read_csv(f"{BASE_URL}/{label_file}")
+    if label_df["timestamp"].nunique() == len(label_df):
+        client.command(
+            f"""
+            INSERT INTO hai_23_05
+            SELECT
+                '{split}' AS split,
+                toUInt8(coalesce(l.label, 0)) AS label,
+                d.timestamp AS ts,
+                d.* EXCEPT (timestamp)
+            FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', '{csv_structure}') AS d
+            LEFT JOIN url('{BASE_URL}/{label_file}', 'CSVWithNames', 'timestamp DateTime, label UInt8') AS l
+                ON d.timestamp = l.timestamp
+            """
+        )
+        return
+
+    # Reconstruct 1 Hz timestamps aligned row-by-row with the data file start timestamp
+    start_ts = client.command(
+        f"SELECT min(timestamp) FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', 'timestamp DateTime')"
+    )
+    reconstructed = pd.DataFrame(
+        {
+            "ts": pd.date_range(pd.Timestamp(start_ts, tz="UTC"), periods=len(label_df), freq="1s"),
+            "label": label_df["label"].astype("uint8"),
+        }
+    )
+    client.command("DROP TABLE IF EXISTS _hai_labels_tmp")
+    client.command("CREATE TABLE _hai_labels_tmp (ts DateTime('UTC'), label UInt8) ENGINE = MergeTree() ORDER BY ts")
+    try:
+        client.insert_df("_hai_labels_tmp", reconstructed)
+        client.command(
+            f"""
+            INSERT INTO hai_23_05
+            SELECT
+                '{split}' AS split,
+                toUInt8(coalesce(l.label, 0)) AS label,
+                d.timestamp AS ts,
+                d.* EXCEPT (timestamp)
+            FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', '{csv_structure}') AS d
+            LEFT JOIN _hai_labels_tmp AS l
+                ON d.timestamp = l.ts
+            """
+        )
+    finally:
+        client.command("DROP TABLE IF EXISTS _hai_labels_tmp")
+
+
 def ingest_splits(
     client: clickhouse_connect.driver.Client,
     splits: list[str],
     *,
     force: bool = False,
+    replace_splits: bool = False,
 ) -> None:
     sensor_cols = get_sensor_columns(client)
     csv_structure = build_csv_structure(sensor_cols)
@@ -88,6 +146,9 @@ def ingest_splits(
     for split in splits:
         if split not in SPLITS:
             raise ValueError(f"Unknown split {split!r}; expected one of {list(SPLITS)}")
+
+        if replace_splits and not force:
+            client.command(f"ALTER TABLE hai_23_05 DELETE WHERE split = '{split}' SETTINGS mutations_sync = 1")
 
         existing = int(
             client.command(f"SELECT count() FROM hai_23_05 WHERE split = '{split}'")
@@ -113,19 +174,7 @@ def ingest_splits(
                 """
             )
         else:
-            client.command(
-                f"""
-                INSERT INTO hai_23_05
-                SELECT
-                    '{split}' AS split,
-                    toUInt8(coalesce(l.label, 0)) AS label,
-                    d.timestamp AS ts,
-                    d.* EXCEPT (timestamp)
-                FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', '{csv_structure}') AS d
-                LEFT JOIN url('{BASE_URL}/{label_file}', 'CSVWithNames', 'timestamp DateTime, label UInt8') AS l
-                    ON d.timestamp = l.timestamp
-                """
-            )
+            _ingest_with_reconstructed_labels(client, split, data_file, label_file, csv_structure)
 
         dt = time.perf_counter() - t0
         inserted = int(
@@ -143,16 +192,19 @@ def main() -> None:
         help="Subset of splits to ingest (default: all 6 splits)",
     )
     parser.add_argument("--force", action="store_true", help="Drop and recreate hai_23_05")
+    parser.add_argument("--replace-splits", action="store_true", help="Delete and re-ingest selected splits")
     args = parser.parse_args()
 
     client = get_client()
     try:
-        ingest_splits(client, args.splits, force=args.force)
+        ingest_splits(client, args.splits, force=args.force, replace_splits=args.replace_splits)
         summary = client.query_df(
             """
             SELECT
                 split,
                 count() AS rows,
+                uniqExact(ts) AS unique_ts,
+                count() - uniqExact(ts) AS duplicates,
                 sum(label) AS attack_rows,
                 min(ts) AS start_ts,
                 max(ts) AS end_ts

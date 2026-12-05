@@ -2,7 +2,7 @@
 
 Zero-shot cyber-physical anomaly monitoring with a human-in-the-loop response, on two data sources stored in **ClickHouse Cloud**:
 
-- **HAI 23.05**: 1.4M+ rows from 86 sensors of a public industrial testbed (boiler, turbine, pumped-storage hydro), with labelled attacks to measure detection;
+- **HAI 23.05**: 1.18M rows, one per second, from 86 sensors of a public industrial testbed (boiler, turbine, pumped-storage hydro), with labelled attacks to measure detection;
 - **Hub'Eau**: real river flows around the Génissiat dam on the Rhône, including the flood of 22–23 November 2026.
 
 Timestral produces every forecast and anomaly score. Mistral Large 4 agents triage each case, and a human makes every decision. The attacks come from the public HAI testbed or are simulated by us: the Génissiat dam and its operator were never attacked.

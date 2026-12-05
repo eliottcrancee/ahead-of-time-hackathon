@@ -25,7 +25,7 @@ Tout nouveau service ou module reste dans `projects/<nom-du-projet>/` avec son p
 - **Date & lieu** : Samedi 5 décembre 2026, Paris (18 rue de Paradis) — Thème : **"Forecast, then prescribe."**
 - **Deadlines** : **12h30** enregistrement équipe · **16h00 hard stop** (soumettre repo + courte vidéo + lien Langfuse).
 - **Stack imposée** :
-  1. **ClickHouse Cloud** (`hai_23_05` : 1 407 301 lignes × 86 capteurs, port **`443`** car le Wi-Fi bloque `8443`).
+  1. **ClickHouse Cloud** (`hai_23_05` : 1 180 800 lignes × 86 capteurs à 1 Hz, port **`443`** car le Wi-Fi bloque `8443`).
   2. **Timestral** (`mistralai/Timestral-28M`, `-123M` ou `-209M`, inférence locale PyTorch CPU ; la taille se choisit par backtest, cf. `docs/STACK-ET-PROJET.md` §6). Tous les forecasts et scores d'anomalie doivent venir de Timestral.
   3. **Mistral Large 4** (`model="mistral-large-4"`, ou plus petit modèle Mistral pour sous-agents).
   4. **Langfuse** (100% des runs d'agents tracés, au moins 1 eval scoré, coût par run).
