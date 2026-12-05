@@ -5,93 +5,103 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Poste opérateur barrage</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Silkscreen&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
   tailwind.config = { theme: { extend: {
-    fontFamily: { sans: ["Inter", "system-ui", "sans-serif"], mono: ["JetBrains Mono", "ui-monospace", "monospace"] },
-    colors: { real: "#0f172a", pred: "#2563eb", crit: "#dc2626", warn: "#d97706" } } } };
+    fontFamily: { sans: ["Inter", "system-ui", "sans-serif"], mono: ["JetBrains Mono", "ui-monospace", "monospace"], px: ["Silkscreen", "JetBrains Mono", "monospace"] },
+    colors: { real: "#111827", pred: "#4a6378", p1: "#d32f2f", p2: "#f2b705" } } } };
 </script>
 <style>
-  /* VOICE: salle de contrôle sobre. IDEA: HMI ISA-101, gris au repos, couleur = anomalie.
-     PICTURE: alerte sélectionnée avec mesure réelle vs prévision. COLOUR: ardoise, bleu = prévision, noir = réel, rouge = alerte.
-     TYPE: Inter + JetBrains Mono pour les tags. LAYOUT: alertes | détail | barrage, empilés en étroit. */
+  /* VOICE: écran d'exploitation, opérateur terrain, lisible à 1 m avec des gants.
+     IDEA: HMI haute performance (ISA-101) en pixel art : gris au repos, couleur = alarme uniquement.
+     PICTURE: synoptique pixel du barrage + indicateurs analogiques (plage prévue vs mesure).
+     COLOUR and TYPE: niveaux de gris, rouge P1 / jaune P2 doublés d'une forme et d'un chiffre ; Silkscreen pour les titres, Inter/JetBrains pour les valeurs.
+     LAYOUT: alarmes | alerte détaillée | synoptique, empilés sur tablette. */
   :root { color-scheme: light; }
-  body { background:#eef1f5; }
-  .tag { font-family:"JetBrains Mono",monospace; }
-  .pulse { animation:pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity:.35; } }
-  @media (prefers-reduced-motion: reduce) { .pulse { animation:none; } }
+  body { background:#d6d8db; }
+  .pxbox { background:#eceef0; border:2px solid #3f444a; box-shadow:4px 4px 0 #3f444a; }
+  .pxbtn { border:2px solid #1f2328; box-shadow:3px 3px 0 #1f2328; min-height:48px; }
+  .pxbtn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 #1f2328; }
+  .pxbtn:focus-visible, button:focus-visible { outline:3px solid #111827; outline-offset:2px; }
+  .crisp { shape-rendering:crispEdges; image-rendering:pixelated; }
+  .blink { animation:blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility:hidden; } }
+  @media (prefers-reduced-motion: reduce) { .blink { animation:none; } }
+  .ttl { font-family:"Silkscreen","JetBrains Mono",monospace; letter-spacing:.02em; }
 </style>
 </head>
-<body class="font-sans text-slate-800 antialiased">
+<body class="font-sans text-real antialiased">
 
-<header class="bg-slate-900 text-slate-100">
-  <div class="max-w-[1500px] mx-auto px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-    <div class="font-semibold">Poste opérateur</div>
-    <div id="site" class="text-slate-400 text-sm"></div>
-    <span id="status" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-600"></span>
-    <div class="ml-auto flex items-center gap-4 text-xs text-slate-300">
-      <span class="flex items-center gap-1.5"><span class="inline-block w-5 h-0.5 bg-white"></span>Mesure réelle</span>
-      <span class="flex items-center gap-1.5"><span class="inline-block w-5 h-2.5 rounded-sm bg-blue-500/40 border-t-2 border-dashed border-blue-400"></span>Prévision Timestral</span>
-      <span id="meta" class="hidden md:inline text-slate-400"></span>
+<header class="bg-[#2b2f33] text-[#e8eaec] border-b-4 border-[#14171a]">
+  <div class="max-w-[1500px] mx-auto px-5 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+    <div class="ttl text-lg">Poste opérateur</div>
+    <div id="site" class="text-[#aab0b6] text-sm"></div>
+    <div id="status" class="flex items-center gap-2 text-sm font-semibold"></div>
+    <div class="ml-auto flex flex-wrap items-center gap-4 text-xs text-[#c9cdd1]">
+      <span class="flex items-center gap-1.5"><span class="inline-block w-6 h-[3px] bg-white"></span>Mesure réelle</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block w-6 h-3 bg-[#8aa1b4]/50 border-t-2 border-dashed border-[#8aa1b4]"></span>Prévision Timestral</span>
+      <span class="flex items-center gap-1.5" id="legendP1"></span><span class="flex items-center gap-1.5" id="legendP2"></span>
     </div>
   </div>
-  <div id="snapBanner" class="hidden bg-amber-100 text-amber-900 text-xs">
-    <div class="max-w-[1500px] mx-auto px-5 py-1.5"><b>Instantané de démo, sans backend.</b> Barrage simulé, attaque injectée (capteur de niveau figé + vanne qui s'ouvre). Sorties réelles de Timestral-28M, mistral-large-4 et du critique, capturées le 5 déc. 2026. Les décisions ne sont enregistrées nulle part.</div>
+  <div id="snapBanner" class="hidden bg-[#f2b705] text-[#1f2328] text-xs border-t-2 border-[#14171a]">
+    <div class="max-w-[1500px] mx-auto px-5 py-1.5"><b>Instantané de démo, sans backend.</b> Barrage simulé, attaque injectée (capteur de niveau figé + vanne qui s'ouvre). Sorties réelles de Timestral-28M, mistral-large-4 et du critique, capturées le 5 déc. 2026. Décisions et acquittements ne sont enregistrés nulle part.</div>
   </div>
 </header>
 
 <div id="empty" class="hidden max-w-xl mx-auto mt-24 text-center">
-  <p id="emptyHint" class="text-slate-600 mb-4"></p>
-  <button onclick="runDemo()" class="px-4 py-2 rounded-md bg-slate-900 text-white font-medium">Lancer la démo (historique, attaque, agents, critique)</button>
+  <p id="emptyHint" class="mb-4"></p>
+  <button onclick="runDemo()" class="pxbtn px-4 bg-[#2b2f33] text-white font-semibold">Lancer la démo (historique, attaque, agents, critique)</button>
 </div>
 
-<main id="app" class="hidden max-w-[1500px] mx-auto p-4 grid gap-4 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_340px]">
-  <aside class="space-y-3">
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Alertes actives</h2>
-    <div id="alerts" class="space-y-2"></div>
-    <div class="rounded-lg bg-white border border-slate-200 p-3 text-sm">
-      <div class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1">Fiabilité des prévisions</div>
+<main id="app" class="hidden max-w-[1500px] mx-auto p-4 grid gap-5 grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_360px]">
+  <aside class="space-y-4">
+    <div class="pxbox p-3">
+      <div class="flex items-center justify-between mb-2"><h2 class="ttl text-sm">Alarmes actives</h2><span id="alarmCount" class="text-xs"></span></div>
+      <div id="alerts" class="space-y-2"></div>
+    </div>
+    <div class="pxbox p-3 text-sm">
+      <h2 class="ttl text-sm mb-1">Fiabilité prévisions</h2>
       <div id="bt"></div>
     </div>
-    <button onclick="runDemo()" id="demoBtn" class="w-full text-xs py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50">Rejouer la démo</button>
+    <button onclick="runDemo()" id="demoBtn" class="pxbtn w-full bg-[#eceef0] text-sm font-semibold">Rejouer la démo</button>
   </aside>
 
-  <section class="space-y-4 min-w-0">
-    <div class="rounded-xl bg-white border border-slate-200 p-5">
+  <section class="space-y-5 min-w-0">
+    <div class="pxbox p-5">
       <div id="alertHead"></div>
-      <div id="compare" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4"></div>
-      <div id="chart" class="w-full h-[300px] mt-4"></div>
-      <p class="text-xs text-slate-500 mt-1">Zone bleue : ce que Timestral prévoyait à partir de l'historique (8 cas sur 10 doivent y tomber). Ligne noire : ce que les capteurs ont réellement mesuré. Points rouges : mesures hors prévision.</p>
+      <div id="compare" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4"></div>
+      <div id="chart" class="w-full h-[300px] mt-4 bg-white border-2 border-[#3f444a]"></div>
+      <p class="text-xs text-[#4b5157] mt-2">Bande grise-bleue : ce que Timestral prévoyait à partir de l'historique (8 cas sur 10 doivent y tomber). Trait noir : ce que le capteur a réellement mesuré. Losange rouge : mesure hors prévision.</p>
     </div>
-    <div class="rounded-xl bg-white border border-slate-200 p-5">
-      <h3 class="font-semibold mb-1">Recommandations des agents pour cette alerte</h3>
-      <p class="text-xs text-slate-500 mb-3">Proposées par mistral-large-4, vérifiées par le critique. Rien n'est exécuté sans décision humaine.</p>
-      <div id="rxs" class="space-y-3"></div>
+    <div class="pxbox p-5">
+      <h3 class="ttl text-base mb-1">Que faire ?</h3>
+      <p class="text-xs text-[#4b5157] mb-4">Recommandations des agents (mistral-large-4) pour cette alarme, vérifiées par le critique. Rien n'est exécuté sans votre décision.</p>
+      <div id="rxs" class="space-y-4"></div>
     </div>
   </section>
 
-  <aside class="lg:col-span-2 xl:col-span-1 grid gap-4 lg:grid-cols-2 xl:grid-cols-1 content-start">
-    <div class="rounded-xl bg-white border border-slate-200 p-4">
-      <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Barrage · cliquez un capteur</h2>
-      <svg id="dam" viewBox="0 0 320 200" class="w-full h-auto"></svg>
+  <aside class="lg:col-span-2 xl:col-span-1 grid gap-5 lg:grid-cols-2 xl:grid-cols-1 content-start">
+    <div class="pxbox p-3">
+      <h2 class="ttl text-sm mb-2">Synoptique · barrage</h2>
+      <svg id="dam" viewBox="0 0 320 176" class="crisp w-full h-auto bg-[#c9ccd0] border-2 border-[#3f444a]"></svg>
+      <div id="faceplates" class="mt-3 space-y-2"></div>
     </div>
-    <div class="rounded-xl bg-white border border-slate-200 p-4">
-      <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Ce que l'enquête a vérifié</h2>
+    <div class="pxbox p-3">
+      <h2 class="ttl text-sm mb-2">Enquête : ce qui a été vérifié</h2>
       <div id="hyps" class="space-y-2"></div>
     </div>
   </aside>
 </main>
 
-<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg hidden"></div>
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#2b2f33] text-white text-sm px-4 py-3 border-2 border-black shadow-[4px_4px_0_#000] hidden"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.1/echarts.min.js"></script>
 <script>
 {
 const ACTIONS = {
   switch_to_redundant_sensor: "Basculer sur le capteur de niveau redondant",
-  manual_field_reading: "Envoyer une équipe relever le niveau sur place",
+  manual_field_reading: "Relever le niveau sur place",
   freeze_automatic_setpoints: "Geler les consignes automatiques",
   switch_gate_to_local_manual: "Passer la vanne 1 en commande locale manuelle",
   adjust_gate_opening: "Réduire l'ouverture de la vanne 1",
@@ -100,18 +110,26 @@ const ACTIONS = {
   increase_turbine_outflow: "Augmenter le débit turbiné",
   alert_downstream_authorities: "Alerter les autorités en aval",
 };
-const STATUS = { pending_approval: ["En attente de décision", "bg-slate-100 text-slate-700"],
-  approved_simulated: ["Approuvée (exécution simulée)", "bg-emerald-100 text-emerald-800"],
-  rejected: ["Rejetée", "bg-slate-200 text-slate-600"], blocked_by_critic: ["Bloquée par le critique", "bg-red-100 text-red-700"] };
-const LVL = { Haute: "text-emerald-700 bg-emerald-50", Moyenne: "text-amber-700 bg-amber-50", Basse: "text-red-700 bg-red-50" };
-const HYP = { "validée": "bg-red-50 text-red-700", "non concluante": "bg-amber-50 text-amber-700", "écartée": "bg-slate-100 text-slate-500" };
+const STATUS = { pending_approval: "EN ATTENTE", approved_simulated: "APPROUVÉE (SIMULÉE)", rejected: "REJETÉE", blocked_by_critic: "BLOQUÉE PAR LE CRITIQUE" };
+const HYP = { "validée": "✔ CONFIRMÉE", "non concluante": "? À VÉRIFIER", "écartée": "✘ ÉCARTÉE" };
 const snapEl = document.getElementById("snapshot");
 const OFFLINE = !!snapEl;
+const ACK = new Set();
 let S = null, sel = null, chart = null;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = (v, u) => `${Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} ${u}`;
+const fmt = (v, u) => `${Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 2 })}${u ? " " + u : ""}`;
 const hhmm = t => t ? String(t).slice(11, 16) : "";
 const $ = id => document.getElementById(id);
+
+/* ISA-101 / ISA-18.2: priority = colour + shape + number, never colour alone. */
+function alarmIcon(sev, size = 18, blink = false) {
+  const cls = `crisp inline-block align-middle ${blink ? "blink" : ""}`;
+  return sev === "critique"
+    ? `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 9 9" aria-label="Priorité 1"><path d="M4 0h1v1h1v1h1v1h1v1h1v1H8v1H7v1H6v1H5v1H4V8H3V7H2V6H1V5H0V4h1V3h1V2h1V1h1z" fill="#d32f2f" stroke="#111" stroke-width=".4"/><text x="4.5" y="6.4" font-size="5" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-weight="700">1</text></svg>`
+    : `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 9 9" aria-label="Priorité 2"><path d="M4 0h1v2h1v2h1v2h1v2h1v1H0V8h1V6h1V4h1V2h1z" fill="#f2b705" stroke="#111" stroke-width=".4"/><text x="4.5" y="8" font-size="5" text-anchor="middle" fill="#111" font-family="JetBrains Mono" font-weight="700">2</text></svg>`;
+}
+$("legendP1").innerHTML = alarmIcon("critique", 14) + "P1 urgent";
+$("legendP2").innerHTML = alarmIcon("attention", 14) + "P2 à surveiller";
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 4000); }
 
@@ -121,36 +139,43 @@ async function load() {
   if (S.empty) { $("empty").classList.remove("hidden"); $("app").classList.add("hidden"); $("emptyHint").textContent = S.hint; return; }
   $("empty").classList.add("hidden"); $("app").classList.remove("hidden");
   $("site").textContent = S.site;
-  const st = $("status"); st.textContent = S.status;
-  st.className = "px-2.5 py-0.5 rounded-full text-xs font-semibold " + (S.status.startsWith("attaque") ? "bg-red-600 text-white" : S.status === "suspect" ? "bg-amber-500 text-white" : "bg-slate-600");
-  $("meta").textContent = `Prévision ${S.model_id} · agents ${S.mistral_model} · ClickHouse ${S.clickhouse_mode}`;
   if (!sel || !S.alerts.find(a => a.id === sel)) sel = S.alerts[0]?.id || null;
   render();
 }
 
-function render() { renderAlerts(); renderBacktest(); renderDetail(); renderDam(); renderHyps(); }
+function render() { renderStatus(); renderAlerts(); renderBacktest(); renderDetail(); renderDam(); renderFaceplates(); renderHyps(); }
+
+function renderStatus() {
+  const p1 = S.alerts.filter(a => a.severity === "critique").length, unack = S.alerts.filter(a => !ACK.has(a.id)).length;
+  $("status").innerHTML = S.alerts.length
+    ? `${alarmIcon(p1 ? "critique" : "attention", 18, unack > 0)}<span>${esc(S.status.toUpperCase())}</span><span class="text-[#aab0b6] font-normal">· ${unack} non acquittée(s)</span>`
+    : `<span class="text-[#aab0b6]">Aucune alarme</span>`;
+}
 
 function renderAlerts() {
+  $("alarmCount").textContent = `${S.alerts.length} active(s)`;
   $("alerts").innerHTML = S.alerts.length ? S.alerts.map(a => {
-    const on = a.id === sel, crit = a.severity === "critique";
+    const on = a.id === sel, acked = ACK.has(a.id);
     const open = a.proposals.filter(id => S.proposals.find(p => p.id === id)?.status === "pending_approval").length;
-    return `<button data-alert="${a.id}" class="w-full text-left rounded-lg border p-3 transition ${on ? "bg-white border-slate-900 ring-2 ring-slate-900" : "bg-white border-slate-200 hover:border-slate-400"}">
-      <div class="flex items-center gap-2 text-xs">
-        <span class="w-2 h-2 rounded-full ${crit ? "bg-crit pulse" : "bg-warn"}"></span>
-        <span class="font-semibold ${crit ? "text-crit" : "text-warn"} uppercase">${esc(a.severity)}</span>
-        <span class="tag text-slate-500">${esc(a.tag)}</span><span class="ml-auto text-slate-400">depuis ${esc(hhmm(a.since))}</span></div>
-      <div class="font-semibold mt-1">${esc(a.title)}</div>
-      <div class="text-xs mt-1"><span class="text-real font-medium">Réel ${fmt(a.observed, a.unit)}</span>
-        <span class="text-slate-400"> · </span><span class="text-pred">prévu ${fmt(a.predicted.q10, "")}–${fmt(a.predicted.q90, a.unit)}</span></div>
-      ${open ? `<div class="text-xs mt-1.5 text-slate-600">${open} recommandation(s) à décider</div>` : ""}
-    </button>`; }).join("") : `<div class="text-sm text-slate-500">Aucune alerte.</div>`;
+    return `<div class="border-2 ${on ? "border-[#111] bg-white shadow-[3px_3px_0_#111]" : "border-[#8b9096] bg-[#f5f6f7]"}">
+      <button data-alert="${a.id}" class="w-full text-left p-3 min-h-[48px]">
+        <div class="flex items-center gap-2 text-xs font-mono">${alarmIcon(a.severity, 18, !acked)}
+          <span class="font-bold">${esc(hhmm(a.since))}</span><span>${esc(a.tag)}</span>
+          <span class="ml-auto ${acked ? "text-[#6b7177]" : "font-bold"}">${acked ? "ACQUITTÉE" : "NON ACQUITTÉE"}</span></div>
+        <div class="font-semibold mt-1.5 leading-snug">${esc(a.title)}</div>
+        <div class="text-xs mt-1 font-mono"><b>RÉEL ${fmt(a.observed, a.unit)}</b> · <span class="text-pred">PRÉVU ${fmt(a.predicted.q10)}…${fmt(a.predicted.q90, a.unit)}</span></div>
+        ${open ? `<div class="text-xs mt-1">${open} action(s) proposée(s)</div>` : ""}
+      </button>
+      ${acked ? "" : `<button data-ack="${a.id}" class="w-full border-t-2 border-[#8b9096] py-2 text-xs font-semibold hover:bg-[#e2e4e6] min-h-[44px]">Acquitter</button>`}
+    </div>`; }).join("") : `<div class="text-sm">Aucune alarme.</div>`;
 }
 
 function renderBacktest() {
   const b = S.backtest;
   $("bt").innerHTML = b.coverage_pct == null ? "Pas de backtest mesuré." :
-    `<div><span class="text-xl font-semibold">${b.coverage_pct} %</span> <span class="text-slate-500">des mesures réelles dans la bande annoncée à 80 %</span></div>
-     <div class="text-xs text-slate-500 mt-1">${esc(b.source)}. ${b.coverage_pct < 80 ? "Le modèle est un peu trop sûr de lui : on le dit." : ""}</div>`;
+    `<div class="font-mono"><span class="text-2xl font-bold">${b.coverage_pct} %</span></div>
+     <div>des mesures réelles tombent dans la bande annoncée à 80 %.</div>
+     <div class="text-xs text-[#4b5157] mt-1">${esc(b.source)}. ${b.coverage_pct < 80 ? "Le modèle est un peu trop sûr de lui : on l'affiche." : ""}</div>`;
 }
 
 function sensorOf(tag) { return S.sensors.find(s => s.tag === tag); }
@@ -159,18 +184,19 @@ function renderDetail() {
   const a = S.alerts.find(x => x.id === sel);
   const s = a ? sensorOf(a.tag) : S.sensors[1];
   $("alertHead").innerHTML = a ? `
-    <div class="flex flex-wrap items-center gap-2 text-xs"><span class="px-2 py-0.5 rounded-full font-semibold ${a.severity === "critique" ? "bg-red-600 text-white" : "bg-amber-500 text-white"}">Alerte ${esc(a.severity)}</span>
-      <span class="tag text-slate-500">${esc(a.tag)} · ${esc(a.label)}</span><span class="text-slate-400">depuis ${esc(a.since)} · ${a.points_outside}/${a.window} mesures hors prévision</span></div>
-    <h1 class="text-2xl font-semibold mt-2 leading-tight">${esc(a.title)}</h1>
-    <p class="text-slate-600 mt-1">${esc(a.explain)}</p>` : `<h1 class="text-xl font-semibold">Aucune alerte · ${esc(s.label)}</h1>`;
+    <div class="flex flex-wrap items-center gap-2 text-xs font-mono">${alarmIcon(a.severity, 22, !ACK.has(a.id))}
+      <span class="font-bold">${a.severity === "critique" ? "PRIORITÉ 1" : "PRIORITÉ 2"}</span><span>${esc(a.tag)} · ${esc(a.label)}</span>
+      <span class="text-[#4b5157]">depuis ${esc(a.since)} · ${a.points_outside}/${a.window} mesures hors prévision</span></div>
+    <h1 class="text-[28px] font-bold mt-2 leading-tight">${esc(a.title)}</h1>
+    <p class="mt-1 text-[#30353a]">${esc(a.explain)}</p>` : `<h1 class="text-xl font-semibold">Aucune alarme · ${esc(s.label)}</h1>`;
   const last = s.observed.length - 1;
   $("compare").innerHTML = `
-    <div class="rounded-lg border-2 border-slate-900 p-3"><div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Mesure réelle · capteur</div>
-      <div class="text-3xl font-semibold text-real mt-1">${fmt(s.observed[last], s.unit)}</div>
-      <div class="text-xs text-slate-500 mt-1">${esc(s.ts_window?.[last] || "")}${s.flatline ? ` · <b class="text-crit">identique depuis ${s.window} h</b>` : ""}</div></div>
-    <div class="rounded-lg border-2 border-dashed border-pred bg-blue-50/60 p-3"><div class="text-xs font-semibold uppercase tracking-wide text-pred">Prévision Timestral · modèle</div>
-      <div class="text-3xl font-semibold text-pred mt-1">${fmt(s.q10[last], "")} – ${fmt(s.q90[last], s.unit)}</div>
-      <div class="text-xs text-slate-500 mt-1">valeur la plus probable ${fmt(s.q50[last], s.unit)} · prévue avant la fenêtre</div></div>`;
+    <div class="border-[3px] border-[#111] bg-white p-3"><div class="ttl text-xs">Mesure réelle · capteur</div>
+      <div class="font-mono text-4xl font-bold mt-1">${fmt(s.observed[last], s.unit)}</div>
+      <div class="text-xs mt-1">${esc(s.ts_window?.[last] || "")}${s.flatline ? ` · <b>identique depuis ${s.window} h</b>` : ""}</div></div>
+    <div class="border-[3px] border-dashed border-pred bg-[#e3e9ee] p-3"><div class="ttl text-xs text-pred">Prévision Timestral · modèle</div>
+      <div class="font-mono text-4xl font-bold text-pred mt-1">${fmt(s.q10[last])}…${fmt(s.q90[last], s.unit)}</div>
+      <div class="text-xs mt-1">valeur la plus probable ${fmt(s.q50[last], s.unit)} · calculée avant la fenêtre</div></div>`;
   drawChart(s);
   $("rxs").innerHTML = renderRx(a);
 }
@@ -184,123 +210,162 @@ function drawChart(s) {
   const realWin = [...Array(h - 1).fill(null), s.history[h - 1], ...s.observed];
   const out = s.observed.map((v, i) => (v < s.q10[i] || v > s.q90[i]) ? [h + i, v] : null).filter(Boolean);
   chart.setOption({
-    animationDuration: 500, grid: { left: 48, right: 16, top: 30, bottom: 28 },
-    legend: { top: 0, right: 0, textStyle: { fontSize: 11 }, data: ["Mesure réelle", "Prévision médiane", "Prévision q10–q90"] },
+    animation: false, textStyle: { fontFamily: "JetBrains Mono" }, grid: { left: 56, right: 16, top: 34, bottom: 28 },
+    legend: { top: 4, right: 8, textStyle: { fontSize: 11, color: "#111" }, data: ["Mesure réelle", "Prévision médiane", "Prévision q10–q90"] },
     tooltip: { trigger: "axis", valueFormatter: v => v == null ? "–" : fmt(v, s.unit) },
-    xAxis: { type: "category", data: x, boundaryGap: false, axisLabel: { color: "#64748b", fontSize: 10 } },
-    yAxis: { type: "value", scale: true, axisLabel: { color: "#64748b", fontSize: 10 }, splitLine: { lineStyle: { color: "#eef1f5" } } },
+    xAxis: { type: "category", data: x, boundaryGap: false, axisLine: { lineStyle: { color: "#3f444a" } }, axisLabel: { color: "#30353a", fontSize: 10 } },
+    yAxis: { type: "value", scale: true, axisLabel: { color: "#30353a", fontSize: 10 }, splitLine: { lineStyle: { color: "#e5e7ea" } } },
     series: [
-      { name: "bande-bas", type: "line", data: [...pad, ...s.q10], stack: "band", symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false } },
-      { name: "Prévision q10–q90", type: "line", data: [...pad, ...s.q90.map((v, i) => +(v - s.q10[i]).toFixed(4))], stack: "band", symbol: "none",
-        lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(37,99,235,.18)" }, itemStyle: { color: "rgba(37,99,235,.4)" }, tooltip: { show: false } },
-      { name: "Prévision médiane", type: "line", data: [...pad, ...s.q50], symbol: "none", lineStyle: { color: "#2563eb", type: "dashed", width: 2 }, itemStyle: { color: "#2563eb" },
-        markLine: { symbol: "none", silent: true, lineStyle: { color: "#94a3b8", type: "solid" }, label: { formatter: "début de la prévision", color: "#64748b", fontSize: 10 }, data: [{ xAxis: h }] },
-        markArea: { silent: true, itemStyle: { color: "rgba(148,163,184,.08)" }, data: [[{ xAxis: h }, { xAxis: n - 1 }]] } },
-      { name: "Mesure réelle", type: "line", data: realHist, symbol: "none", lineStyle: { color: "#0f172a", width: 2 }, itemStyle: { color: "#0f172a" } },
-      { name: "Mesure réelle ", type: "line", data: realWin, symbol: "circle", symbolSize: 5, lineStyle: { color: "#0f172a", width: 2.5 }, itemStyle: { color: "#0f172a" } },
-      { name: "Hors prévision", type: "scatter", data: out, symbolSize: 10, itemStyle: { color: "#dc2626" }, z: 5, tooltip: { show: false } },
+      { name: "bande-bas", type: "line", step: "middle", data: [...pad, ...s.q10], stack: "band", symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false } },
+      { name: "Prévision q10–q90", type: "line", step: "middle", data: [...pad, ...s.q90.map((v, i) => +(v - s.q10[i]).toFixed(4))], stack: "band", symbol: "none",
+        lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(74,99,120,.28)" }, itemStyle: { color: "rgba(74,99,120,.5)" }, tooltip: { show: false } },
+      { name: "Prévision médiane", type: "line", step: "middle", data: [...pad, ...s.q50], symbol: "none", lineStyle: { color: "#4a6378", type: "dashed", width: 2 }, itemStyle: { color: "#4a6378" },
+        markLine: { symbol: "none", silent: true, lineStyle: { color: "#3f444a", type: "solid", width: 2 }, label: { formatter: "début prévision", color: "#30353a", fontSize: 10 }, data: [{ xAxis: h }] } },
+      { name: "Mesure réelle", type: "line", step: "middle", data: realHist, symbol: "none", lineStyle: { color: "#111827", width: 2 }, itemStyle: { color: "#111827" } },
+      { name: "Mesure réelle ", type: "line", step: "middle", data: realWin, symbol: "rect", symbolSize: 5, lineStyle: { color: "#111827", width: 3 }, itemStyle: { color: "#111827" } },
+      { name: "Hors prévision", type: "scatter", data: out, symbol: "diamond", symbolSize: 12, itemStyle: { color: "#d32f2f", borderColor: "#111", borderWidth: 1 }, z: 5, tooltip: { show: false } },
     ],
   }, true);
 }
 
+function gauge(rank) { return `<span class="inline-flex gap-[2px] align-middle">${[0, 1, 2].map(i => `<span class="inline-block w-3 h-3 border border-[#111] ${i <= rank ? "bg-[#3f444a]" : "bg-white"}"></span>`).join("")}</span>`; }
+
 function renderRx(a) {
-  if (!a) return `<p class="text-sm text-slate-500">Pas d'alerte, donc pas de recommandation.</p>`;
+  if (!a) return `<p class="text-sm">Pas d'alarme, donc pas d'action proposée.</p>`;
   const list = a.proposals.map(id => S.proposals.find(p => p.id === id)).filter(Boolean)
     .sort((x, y) => (x.status === "blocked_by_critic") - (y.status === "blocked_by_critic"));
-  if (!list.length) return `<p class="text-sm text-slate-500">Aucune recommandation liée à cette alerte.</p>`;
+  if (!list.length) return `<p class="text-sm">Aucune action proposée pour cette alarme.</p>`;
   return list.map(p => {
     const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval", blocked = p.status === "blocked_by_critic";
-    const senior = cr.verdict === "needs_senior", [stTxt, stCls] = STATUS[p.status] || [p.status, "bg-slate-100"];
+    const senior = cr.verdict === "needs_senior";
     let sp = null; try { sp = p.setpoint ? JSON.parse(p.setpoint) : null; } catch (e) {}
     const risks = (cr.reasons || []).filter(r => /^(block|needs_senior):/.test(r))
       .map(r => esc(r.replace(/^block:/, "Bloquant :").replace(/^needs_senior:/, "Senior requis :")));
-    const parts = Object.entries(c.parts).map(([k, v]) => `<div class="flex gap-2 text-xs"><span class="w-14 shrink-0 text-slate-500">${k === "modele" ? "modèle" : k}</span>
-      <span class="w-16 shrink-0 font-semibold ${LVL[v.level].split(" ")[0]}">${v.level}</span><span class="text-slate-500">${esc(v.why)}</span></div>`).join("");
+    const rank = { Haute: 2, Moyenne: 1, Basse: 0 }[c.global];
+    const parts = Object.entries(c.parts).map(([k, v]) => `<div class="flex gap-2 text-xs items-start"><span class="w-14 shrink-0">${k === "modele" ? "modèle" : k}</span>
+      <span class="shrink-0">${gauge(v.rank)}</span><span class="w-16 shrink-0 font-semibold">${v.level}</span><span class="text-[#4b5157]">${esc(v.why)}</span></div>`).join("");
     const also = p.sensors.filter(t => t !== a.tag);
-    return `<article class="rounded-lg border ${blocked ? "border-red-200 bg-red-50/40" : "border-slate-200"} p-4">
-      <div class="flex flex-wrap items-start gap-2"><div class="font-semibold text-[15px] leading-snug">${esc(ACTIONS[p.action_type] || p.action_type)}</div>
-        <span class="ml-auto text-xs px-2 py-0.5 rounded ${stCls}">${stTxt}</span></div>
-      <div class="text-xs text-slate-500 mt-0.5">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}${also.length ? ` · concerne aussi ${also.map(t => `<button class="tag text-pred underline" data-tag="${t}">${t}</button>`).join(" ")}` : ""}</div>
-      ${sp && sp.value != null ? `<div class="mt-2 inline-flex items-center gap-2 text-sm rounded-md bg-slate-100 px-2.5 py-1"><span class="text-slate-500">Consigne</span><b>${fmt(sp.current ?? "?", "")} → ${fmt(sp.value, sp.unit || "")}</b></div>` : ""}
+    return `<article class="border-2 ${blocked ? "border-dashed border-[#8b9096] bg-[#e4e5e7]" : "border-[#3f444a] bg-white"} p-4">
+      <div class="flex flex-wrap items-start gap-2"><div class="font-bold text-[17px] leading-snug">${blocked ? "⛔ " : ""}${esc(ACTIONS[p.action_type] || p.action_type)}</div>
+        <span class="ml-auto font-mono text-[11px] font-bold border-2 border-[#3f444a] px-1.5 py-0.5 ${blocked ? "bg-[#3f444a] text-white" : ""}">${STATUS[p.status] || esc(p.status)}</span></div>
+      <div class="text-xs text-[#4b5157] mt-0.5">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}${also.length ? ` · concerne aussi ${also.map(t => `<button class="font-mono underline" data-tag="${t}">${t}</button>`).join(" ")}` : ""}</div>
+      ${sp && sp.value != null ? `<div class="mt-3 inline-flex items-center gap-3 border-2 border-[#111] bg-[#f5f6f7] px-3 py-1.5"><span class="ttl text-xs">Consigne</span><span class="font-mono text-lg font-bold">${fmt(sp.current ?? "?")} → ${fmt(sp.value, sp.unit || "")}</span></div>` : ""}
       <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm mt-3">
-        <dt class="text-slate-500">Pourquoi</dt><dd>${esc(p.rationale)}</dd>
-        <dt class="text-slate-500">Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
-        <dt class="text-slate-500">Risques</dt><dd>${risks.length ? risks.join("<br>") : "Le critique n'a rien relevé (plage, runbook, preuves, retour arrière)."}</dd>
-        <dt class="text-slate-500">Retour arrière</dt><dd>${esc(p.rollback) || `<b class="text-crit">aucun</b>`}</dd>
+        <dt class="font-semibold">Pourquoi</dt><dd>${esc(p.rationale)}</dd>
+        <dt class="font-semibold">Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
+        <dt class="font-semibold">Risques</dt><dd>${risks.length ? risks.join("<br>") : "Le critique n'a rien relevé (plage, runbook, preuves, retour arrière)."}</dd>
+        <dt class="font-semibold">Retour arrière</dt><dd>${esc(p.rollback) || "<b>AUCUN</b>"}</dd>
       </dl>
-      <details class="mt-3"><summary class="cursor-pointer list-none flex flex-wrap items-center gap-2 text-sm">
-        <span>Confiance</span><span class="px-2 py-0.5 rounded font-semibold text-xs ${LVL[c.global]}">${c.global}</span>
-        <span class="text-xs text-slate-500">limitée par le ${c.weakest === "modele" ? "modèle" : c.weakest} · détail ▾</span></summary>
-        <div class="mt-2 space-y-1">${parts}<div class="text-xs text-slate-400 pt-1">Critique : plage ${cr.range_ok ? "OK" : "hors limites"} · runbook ${cr.runbook_conformity} · preuves ${cr.evidence_grounded} · réversible ${cr.reversible ? "oui" : "non"}${cr.llm_judge != null ? ` · juge Mistral ${cr.llm_judge}` : ""}</div></div></details>
-      <div class="flex flex-wrap items-center gap-2 mt-3">
-        ${pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="px-3.5 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium">${senior ? "Approuver (senior)" : "Approuver"}</button>
-          <button data-act="escalate" data-id="${p.id}" class="px-3.5 py-1.5 rounded-md border border-slate-300 hover:bg-slate-50 text-sm font-medium">Escalader</button>
-          <button data-act="reject" data-id="${p.id}" class="px-3.5 py-1.5 rounded-md border border-red-300 text-red-700 hover:bg-red-50 text-sm font-medium">Rejeter</button>`
-          : `<span class="text-xs text-slate-500">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvée" : ""}</span>`}
-        <span class="ml-auto text-xs">${p.trace_url ? `<a class="text-pred hover:underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">Trace Langfuse ↗</a>` : p.trace_id ? `<span class="text-slate-400">trace Langfuse ${esc(p.trace_id.slice(0, 8))}…</span>` : ""}</span>
+      <details class="mt-3"><summary class="cursor-pointer list-none flex flex-wrap items-center gap-2 text-sm min-h-[32px]">
+        <span class="font-semibold">Confiance</span>${gauge(rank)}<span class="font-bold">${c.global}</span>
+        <span class="text-xs text-[#4b5157]">limitée par le ${c.weakest === "modele" ? "modèle" : c.weakest} · détail ▾</span></summary>
+        <div class="mt-2 space-y-1.5">${parts}<div class="text-xs text-[#6b7177] pt-1 font-mono">critique : plage ${cr.range_ok ? "OK" : "HORS LIMITES"} · runbook ${cr.runbook_conformity} · preuves ${cr.evidence_grounded} · réversible ${cr.reversible ? "oui" : "non"}${cr.llm_judge != null ? ` · juge Mistral ${cr.llm_judge}` : ""}</div></div></details>
+      <div class="flex flex-wrap items-center gap-3 mt-4">
+        ${pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="pxbtn px-5 bg-[#2b2f33] text-white font-semibold">${senior ? "Approuver (senior)" : "Approuver"}</button>
+          <button data-act="escalate" data-id="${p.id}" class="pxbtn px-5 bg-[#eceef0] font-semibold">Escalader</button>
+          <button data-act="reject" data-id="${p.id}" class="pxbtn px-5 bg-white font-semibold">Rejeter</button>`
+          : `<span class="text-xs">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvée" : ""}</span>`}
+        <span class="ml-auto text-xs font-mono">${p.trace_url ? `<a class="underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">trace Langfuse ↗</a>` : p.trace_id ? `<span class="text-[#6b7177]">trace ${esc(p.trace_id.slice(0, 8))}…</span>` : ""}</span>
       </div></article>`; }).join("");
 }
 
+/* Pixel-art synoptic: 80 x 44 grid, 4 px per pixel. Grey process, colour only for alarms. */
 function renderDam() {
+  const P = 4, R = [];
+  const px = (x, y, w, h, c) => R.push(`<rect x="${x * P}" y="${y * P}" width="${w * P}" height="${h * P}" fill="${c}"/>`);
   const by = Object.fromEntries(S.sensors.map(s => [s.tag, s]));
-  const col = st => st === "anomalie" ? "#dc2626" : st === "suspect" ? "#d97706" : "#64748b";
+  // sky + mountains
+  px(0, 0, 80, 44, "#c9ccd0");
+  for (let x = 0; x < 80; x++) { const hgt = 4 + Math.round(3 * Math.abs(Math.sin(x / 7)) + (x % 11 === 0 ? 1 : 0)); px(x, 16 - hgt, 1, hgt, "#b5b9be"); }
+  // ground
+  px(0, 38, 80, 6, "#8b9096"); for (let x = 0; x < 80; x += 2) px(x + ((x / 2) % 2), 39 + (x % 3), 1, 1, "#7a7f85");
+  // reservoir
+  px(0, 16, 34, 22, "#a7b3bf"); px(0, 16, 34, 1, "#c3ccd5");
+  for (let y = 18; y < 38; y += 2) for (let x = (y / 2) % 3; x < 34; x += 5) px(x, y, 2, 1, "#9aa7b4");
+  // dam wall (gravity, stepped)
+  for (let y = 9; y < 38; y++) { const w = 4 + Math.floor((y - 9) * 0.45); px(34, y, w, 1, "#73787e"); px(34 + w - 1, y, 1, 1, "#575c62"); }
+  px(33, 8, 7, 1, "#3f444a"); px(34, 7, 1, 1, "#3f444a"); px(38, 7, 1, 1, "#3f444a");
+  // gate 1 (opening shown by the gap)
+  const g = by["ZT-G1"], gap = Math.max(1, Math.min(5, Math.round(g.latest / 15)));
+  px(35, 30, 3, 5, "#2b2f33"); px(35, 35 - gap, 3, gap, "#a7b3bf");
+  // penstock + powerhouse
+  for (let i = 0; i < 16; i++) px(40 + i, 33 + Math.floor(i / 5), 2, 2, "#3f444a");
+  px(55, 29, 12, 9, "#d9dbde"); px(54, 28, 14, 1, "#3f444a"); px(55, 29, 1, 9, "#3f444a"); px(66, 29, 1, 9, "#3f444a");
+  px(59, 32, 4, 4, "#575c62"); px(60, 33, 2, 2, "#d9dbde");
+  // river downstream
+  px(52, 38, 28, 2, "#a7b3bf"); for (let x = 54; x < 80; x += 4) px(x, 38, 2, 1, "#c3ccd5");
+  // sensor tags + alarm markers
+  const alertBy = Object.fromEntries(S.alerts.map(a => [a.tag, a]));
   const selTag = S.alerts.find(a => a.id === sel)?.tag;
-  const pin = (tag, x, y, lx, ly) => { const s = by[tag], c = col(s.state), on = tag === selTag;
-    return `<g data-tag="${tag}" style="cursor:pointer">
-      <line x1="${x}" y1="${y}" x2="${lx + 36}" y2="${ly + 26}" stroke="${c}" stroke-width="1"/>
-      <circle cx="${x}" cy="${y}" r="4.5" fill="${c}" stroke="#fff" stroke-width="1.5"/>
-      <rect x="${lx}" y="${ly}" width="76" height="26" rx="5" fill="#fff" stroke="${on ? "#0f172a" : c}" stroke-width="${on ? 2.5 : 1.5}"/>
-      <text x="${lx + 6}" y="${ly + 11}" font-size="8" font-family="JetBrains Mono" font-weight="600" fill="#0f172a">${tag}${s.flatline ? " · figé" : ""}</text>
-      <text x="${lx + 6}" y="${ly + 21}" font-size="8" font-family="Inter" fill="${c}">${fmt(s.latest, s.unit)}</text></g>`; };
-  const g = by["ZT-G1"], open = Math.max(3, Math.min(16, g.latest / 6));
-  $("dam").innerHTML = `
-    <defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#93c5fd"/><stop offset="1" stop-color="#1e3a8a"/></linearGradient>
-      <linearGradient id="c" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cbd5e1"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
-      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#e2e8f0"/></linearGradient></defs>
-    <rect width="320" height="200" fill="url(#sky)" rx="8"/>
-    <path d="M0 176 L320 176 L320 200 L0 200 Z" fill="#a8a29e"/>
-    <path d="M0 80 L150 80 L150 176 L0 176 Z" fill="url(#w)" opacity=".9"/>
-    <path d="M0 80 Q40 77 80 80 T150 80" fill="none" stroke="#dbeafe" stroke-width="1"/>
-    <path d="M146 52 L168 52 L206 176 L146 176 Z" fill="url(#c)" stroke="#64748b" stroke-width=".8"/>
-    <rect x="144" y="48" width="26" height="5" fill="#475569"/>
-    <rect x="150" y="${150 - open}" width="10" height="${open}" fill="${col(g.state)}"/>
-    <path d="M160 150 L232 166 L232 172 L160 158 Z" fill="#475569"/>
-    <rect x="226" y="148" width="34" height="28" rx="2" fill="#e2e8f0" stroke="#64748b"/>
-    <circle cx="243" cy="164" r="7" fill="none" stroke="#475569" stroke-width="1.5"/>
-    <text x="243" y="145" font-size="7" text-anchor="middle" fill="#64748b">centrale</text>
-    <path d="M206 176 Q260 170 320 176 L320 186 L206 186 Z" fill="#3b82f6" opacity=".7"/>
-    <text x="8" y="170" font-size="8" fill="#e0f2fe">réservoir</text><text x="300" y="196" font-size="7" fill="#57534e">aval</text>
-    ${pin("LT-01", 60, 80, 18, 26)} ${pin("ZT-G1", 155, 146, 176, 8)} ${pin("FT-01", 280, 180, 236, 104)}`;
+  const pin = (tag, x, y, lx, ly) => {
+    const a = alertBy[tag], on = tag === selTag;
+    px(x, y, 2, 2, "#111"); px(x + 0.5, y + 0.5, 1, 1, "#fff");
+    const lines = `<line x1="${(x + 1) * P}" y1="${(y + 1) * P}" x2="${lx * P + 30}" y2="${ly * P + 22}" stroke="#111" stroke-width="1"/>`;
+    const box = `<g data-tag="${tag}" style="cursor:pointer">${lines}
+      <rect x="${lx * P}" y="${ly * P}" width="68" height="22" fill="#f5f6f7" stroke="#111" stroke-width="${on ? 3 : 1.5}"/>
+      <text x="${lx * P + 4}" y="${ly * P + 9}" font-size="7" font-family="Silkscreen, JetBrains Mono" fill="#111">${tag}</text>
+      <text x="${lx * P + 4}" y="${ly * P + 18}" font-size="7.5" font-family="JetBrains Mono" font-weight="700" fill="#111">${fmt(by[tag].latest, by[tag].unit)}</text>
+      ${a ? `<g transform="translate(${lx * P + 56},${ly * P - 6})" class="${ACK.has(a.id) ? "" : "blink"}">${a.severity === "critique"
+        ? `<path d="M6 0 L12 6 L6 12 L0 6 Z" fill="#d32f2f" stroke="#111"/><text x="6" y="9" font-size="7" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-weight="700">1</text>`
+        : `<path d="M6 0 L12 12 L0 12 Z" fill="#f2b705" stroke="#111"/><text x="6" y="11" font-size="7" text-anchor="middle" fill="#111" font-family="JetBrains Mono" font-weight="700">2</text>`}</g>` : ""}
+      <rect x="${x * P - 4}" y="${y * P - 4}" width="16" height="16" fill="transparent"/></g>`;
+    return box;
+  };
+  $("dam").innerHTML = R.join("") +
+    `<text x="6" y="146" font-size="7" font-family="Silkscreen, monospace" fill="#3f444a">RÉSERVOIR</text>
+     <text x="226" y="110" font-size="7" font-family="Silkscreen, monospace" fill="#3f444a">CENTRALE</text>
+     <text x="272" y="170" font-size="7" font-family="Silkscreen, monospace" fill="#3f444a">AVAL</text>` +
+    pin("LT-01", 14, 16, 2, 2) + pin("ZT-G1", 36, 29, 46, 3) + pin("FT-01", 70, 38, 61, 18);
+}
+
+/* Moving analog indicators: where the measurement sits against the forecast (normal) range. */
+function renderFaceplates() {
+  const alertBy = Object.fromEntries(S.alerts.map(a => [a.tag, a]));
+  $("faceplates").innerHTML = S.sensors.map(s => {
+    const i = s.observed.length - 1, lo = s.q10[i], hi = s.q90[i], v = s.observed[i];
+    let mn = Math.min(lo, v), mx = Math.max(hi, v); const pad = (mx - mn) * 0.15 || 1; mn -= pad; mx += pad;
+    const pos = x => ((x - mn) / (mx - mn) * 100).toFixed(1);
+    const a = alertBy[s.tag];
+    return `<button data-tag="${s.tag}" class="w-full text-left border-2 ${a && a.id === sel ? "border-[#111] bg-white" : "border-[#8b9096] bg-[#f5f6f7]"} p-2 min-h-[48px]">
+      <div class="flex items-center gap-2 text-xs"><span class="font-mono font-bold">${s.tag}</span><span>${esc(s.label)}</span>
+        <span class="ml-auto font-mono font-bold text-sm">${fmt(v, s.unit)}</span>${a ? alarmIcon(a.severity, 16, !ACK.has(a.id)) : `<span class="inline-block w-4"></span>`}</div>
+      <div class="relative h-4 mt-1.5 bg-[#d3d6d9] border border-[#3f444a]">
+        <div class="absolute inset-y-0 bg-[#8aa1b4]" style="left:${pos(lo)}%;width:${Math.max(1, pos(hi) - pos(lo))}%"></div>
+        <div class="absolute -top-[3px] w-0 h-0 border-x-[5px] border-x-transparent border-t-[8px] border-t-[#111]" style="left:calc(${pos(v)}% - 5px)"></div>
+      </div>
+      <div class="flex justify-between text-[10px] font-mono text-[#4b5157] mt-0.5"><span>prévu ${fmt(lo)}…${fmt(hi, s.unit)}</span><span>${s.flatline ? "FIGÉ" : s.state === "normal" ? "dans la prévision" : "HORS PRÉVISION"}</span></div>
+    </button>`; }).join("");
 }
 
 function renderHyps() {
-  $("hyps").innerHTML = S.hypotheses.map(h => `<div class="rounded-md border border-slate-200 p-2.5">
-    <div class="flex items-start gap-2"><span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded whitespace-nowrap ${HYP[h.status] || ""}">${esc(h.status)}</span>
-      <span class="text-sm font-medium leading-snug">${esc(h.title)}</span></div>
-    <div class="text-xs text-slate-500 mt-1">${esc(h.evidence)}</div>
-    <div class="mt-1">${h.sensors.map(t => `<button data-tag="${t}" class="tag text-[10px] px-1.5 py-0.5 mr-1 rounded bg-slate-100 text-pred hover:bg-blue-100">${t}</button>`).join("")}</div></div>`).join("");
+  $("hyps").innerHTML = S.hypotheses.map(h => `<div class="border-2 ${h.status === "écartée" ? "border-[#b5b9be] text-[#6b7177]" : "border-[#3f444a] bg-white"} p-2.5">
+    <div class="font-mono text-[11px] font-bold">${HYP[h.status] || esc(h.status)}</div>
+    <div class="text-sm font-semibold leading-snug mt-0.5">${esc(h.title)}</div>
+    <div class="text-xs mt-1">${esc(h.evidence)}</div>
+    <div class="mt-1">${h.sensors.map(t => `<button data-tag="${t}" class="font-mono text-[10px] px-1.5 py-0.5 mr-1 border border-[#3f444a] bg-[#eceef0] hover:bg-white">${t}</button>`).join("")}</div></div>`).join("");
 }
 
-function selectTag(tag) { const a = S.alerts.find(x => x.tag === tag); if (a) { sel = a.id; render(); } else toast(`${tag} : aucune alerte, capteur dans sa prévision.`); }
+function selectTag(tag) { const a = S.alerts.find(x => x.tag === tag); if (a) { sel = a.id; render(); } else toast(`${tag} : pas d'alarme, mesure dans la prévision.`); }
 
 async function act(kind, id, senior) {
   const p = S.proposals.find(x => x.id === id);
   if (OFFLINE) {
-    if (kind === "escalate") return toast("Escaladée vers l'astreinte senior. La recommandation reste en attente.");
-    p.status = kind === "approve" ? "approved_simulated" : "rejected"; p.decided_by = senior ? "opérateur senior" : "opérateur local";
+    if (kind === "escalate") return toast("Escaladée vers l'astreinte senior. L'action reste en attente.");
+    p.status = kind === "approve" ? "approved_simulated" : "rejected"; p.decided_by = senior ? "opérateur senior" : "opérateur terrain";
     toast(kind === "approve" ? "Approuvée. En production : score human_approval sur la trace Langfuse, puis exécution." : "Rejetée et enregistrée."); return render();
   }
   if (kind === "escalate") {
-    await fetch(`/api/approvals/${id}/escalate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviewer: "operateur-local", note: "escalade vers l'astreinte senior" }) });
+    await fetch(`/api/approvals/${id}/escalate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviewer: "operateur-terrain", note: "escalade vers l'astreinte senior" }) });
     return toast("Escaladée vers l'astreinte senior (enregistré sur la trace Langfuse).");
   }
   const r = await fetch(`/api/approvals/${id}/decide`, { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ approve: kind === "approve", senior, reviewer: senior ? "operateur-senior" : "operateur-local" }) });
+    body: JSON.stringify({ approve: kind === "approve", senior, reviewer: senior ? "operateur-senior" : "operateur-terrain" }) });
   if (!r.ok) toast((await r.json()).detail); else toast(kind === "approve" ? "Approuvée (exécution simulée)." : "Rejetée.");
   load();
 }
 
 async function runDemo() {
+  ACK.clear();
   if (OFFLINE) { S = null; await load(); return toast("Instantané réinitialisé."); }
   toast("Démo lancée : historique, attaque injectée, agents Mistral puis critique. Compter 1 à 3 minutes.");
   const r = await fetch("/api/operator/demo", { method: "POST" });
@@ -310,8 +375,9 @@ async function runDemo() {
 window.runDemo = runDemo;
 
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-alert],[data-tag],[data-act]"); if (!b) return;
-  if (b.dataset.alert) { sel = b.dataset.alert; render(); }
+  const b = e.target.closest("[data-alert],[data-tag],[data-act],[data-ack]"); if (!b) return;
+  if (b.dataset.ack) { ACK.add(b.dataset.ack); toast("Alarme acquittée : elle reste active tant que la mesure est hors prévision."); render(); }
+  else if (b.dataset.alert) { sel = b.dataset.alert; render(); }
   else if (b.dataset.act) act(b.dataset.act, b.dataset.id, b.dataset.senior === "true");
   else if (b.dataset.tag) selectTag(b.dataset.tag);
 });
