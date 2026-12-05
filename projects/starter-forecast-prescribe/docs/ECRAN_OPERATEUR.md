@@ -4,7 +4,7 @@
 ```bash
 git clone https://github.com/Kodoque1/ahead-of-time-hackathon.git
 cd ahead-of-time-hackathon
-git checkout claude/project-thread-ujsy31   # ou main une fois la PR 5 fusionnée
+git checkout main
 cd projects/starter-forecast-prescribe
 uv sync --frozen                            # Python 3.13, crée .venv
 cp .env.example .env                        # .env est ignoré par git
@@ -37,4 +37,4 @@ Ouvrir **http://localhost:8000/operator**, puis cliquer **« Lancer la démo »*
 - **Mode `cloud`** : il faut aussi créer `agent_ro` (`sql/agent_ro.sql`) et `CLICKHOUSE_PORT=443` si le réseau bloque 8443.
 
 ## Option
-`BACKTEST_COVERAGE_PCT=70.8` (avec `BACKTEST_COVERAGE_SOURCE="backtest HAI, N points"`) pour afficher la couverture mesurée sur HAI au lieu de celle calculée sur les données de démo.
+`BACKTEST_COVERAGE_PCT=98.2` (avec `BACKTEST_COVERAGE_SOURCE="backtest HAI, N points"`) pour afficher la couverture [q01,q99] mesurée sur HAI test1, 41 993 prévisions (`projects/amont/results/backtest_results.json`) au lieu de celle calculée sur les données de démo.

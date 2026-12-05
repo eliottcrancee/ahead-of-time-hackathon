@@ -7,12 +7,14 @@ Tous les chiffres ci-dessous proviennent de l'exécution reproductible de [`back
 
 ## 1. Protocole expérimental (zéro fuite temporelle)
 
-- **Données** : table ClickHouse Cloud `hai_23_05` (1 407 301 lignes à 1 Hz, 86 capteurs P1–P4 + setpoints `x100x`), agrégée côté SQL en buckets de **10 secondes** (`toStartOfInterval(ts, INTERVAL 10 SECOND)`).
+- **Données** : table ClickHouse Cloud `hai_23_05` (1 180 800 lignes à 1 Hz sur l'ensemble des splits, cf. [`docs/HAI_DATASET.md`](../../docs/HAI_DATASET.md) ; 86 capteurs P1–P4 + setpoints `x100x`), agrégée côté SQL en buckets de **10 secondes** (`toStartOfInterval(ts, INTERVAL 10 SECOND)`).
 - **Calibration strictement causale (`train1`)** : sélection des **49 capteurs analogiques continus** (`std > 1e-3` et `>= 30` valeurs distinctes) et calcul des écarts-types `std_train` faits **exclusivement sur `train1`** (régime 100% nominal).
-- **Évaluation rolling-origin (`test1`, calibré sur `test1` uniquement)** :
+- **Évaluation rolling-origin (`test1`, capteurs et `std_train` calibrés sur `train1`, règle et seuils choisis sur `test1`, cf. §6)** :
   - Modèles comparés : `mistralai/Timestral-28M` vs `mistralai/Timestral-209M` (PyTorch CPU, `clip_nonnegative=False`, `symmetric_averaging=False`).
   - Contexte : **256 points** (= 42.7 min) · Horizon : **6 points** (= 1 min) · Stride : **6 points** (fenêtres consécutives).
   - Volume évalué par modèle : **857 fenêtres × 49 capteurs = 41 993 forecasts** couvrant **14.28 heures** et **13 épisodes d'attaques** (durées de 70 s à 640 s).
+  - **Note : 14 attaques dans `test1`, 13 évaluées.** La première attaque (`16:25:04`) tombe dans les 256 premiers buckets (42.7 min), qui ne servent que de contexte au modèle : elle n'est pas évaluable et n'est pas comptée.
+  - **Forecast appelé en Python** : les buckets de 10 s sont agrégés en SQL dans ClickHouse, puis Timestral tourne en Python (PyTorch CPU) ; ce n'est pas du forecast « depuis SQL ».
 - **Définition du temps réel de détection** :
   - `delay_s` = temps écoulé en secondes entre le début de l'attaque et la fin du bucket de 10 s où la règle (persistance 20 s) déclenche l'alerte.
   - `e2e_delay_s` = `delay_s + live_tick_latency_ms / 1000` (temps physique + latence d'inférence CPU).
@@ -32,7 +34,7 @@ Tous les chiffres ci-dessous proviennent de l'exécution reproductible de [`back
 | **Couverture médiane `[q01, q99]` (cible 98%)** | **98.2%** | 98.3% | Quasi parfaite sur les deux |
 | **Meilleur Event F1 (détection d'attaques)** | **0.769** | 0.700 | **`28M` gagne (+6.9 pts)** |
 | **Attaques détectées (règle recommandée `+2.0σ`)** | **10 / 13 (76.9%)** | 9 / 13 (69.2%) | **`28M` gagne** |
-| **Temps réel de détection (min / médiane / moy. / max)** | **30s / 50.0s / 57.0s / 100s** | 30s / 50.0s / 54.4s / 100s | **~50 s en médiane** (0.03 s de CPU) |
+| **Temps réel de détection (min / médiane / moy. / max)** | **30s / 50.0s / 57.0s / 100s** | 30s / 50.0s / 54.4s / 100s (règle +2.0σ) | **~50 s en médiane** (0.03 s de CPU) |
 
 > **Verdict tranché** : **`Timestral-28M` est le choix gagnant pour le temps réel**. Il est **4.7× plus rapide** en inférence live (32.7 ms vs 154.4 ms), a un Pinball loss équivalent/meilleur (`0.1203` vs `0.1206`) et surpasse `Timestral-209M` en détection d'attaques (**Event F1 = 0.769 vs 0.667** sur la même règle `+2.0σ`).
 
@@ -86,11 +88,24 @@ Tous les chiffres ci-dessous proviennent de l'exécution reproductible de [`back
 
 1. **La latence CPU est négligeable (`0.03 s`)** : le temps de détection réel (**30 s à 100 s**, **médiane 50 s**) est dominé par la physique du procédé (temps que le capteur dévie hors `[q01, q99]` + 20 s de persistance pour éliminer les faux positifs), pas par le temps de calcul de Timestral.
 2. **Marge d'intervention opérateur (« Ahead of Time »)** : sur les attaques longues (Ep 6 = 610 s, Ep 13 = 640 s), on détecte en **30–40 s**, laissant **près de 10 minutes** à Mistral Large 4 et à l'opérateur humain pour intervenir avant la fin de l'attaque.
-3. **Honnêteté sur les limites** : `Timestral-28M` rate 3 attaques sur 13 à `+2.0σ` (Ep 5 dépasse sur 1 seul bucket de 10 s ; Ep 4 et Ep 11 restent sous `0.9σ` hors `[q01, q99]`). Passer à `+1.5σ` récupère Ep 5 (**11 / 13**, délai médian **40 s**), au prix de 11 faux réveils au lieu de 3.
+3. **Honnêteté sur les limites** : `Timestral-28M` rate 3 attaques sur 13 à `+2.0σ` (Ep 5 : pic 4,28σ, sous le seuil de persistance 20 s ; Ep 4 et Ep 11 restent sous `0.9σ` hors `[q01, q99]`). Passer à `+1.5σ` récupère Ep 5 (**11 / 13**, délai médian **40 s**), au prix de 11 faux réveils au lieu de 3.
 
 ---
 
-## 6. Reproduire le benchmark comparatif
+## 6. Limites (honnêteté sur ce backtest)
+
+- **Règle choisie sur `test1` lui-même** : la règle `+2.0σ` (et `+2.5σ` pour le 209M) est celle qui maximise l'Event F1 *sur `test1`*. Les F1 de ce document sont donc **optimistes** : ce n'est pas un held-out strict pour le choix de la règle (seuls les capteurs et `std_train` sont calibrés sur `train1`).
+- **Held-out avec règle gelée** : le script sait évaluer `test2` avec la règle figée à l'avance (`--eval-split test2 --fixed-rule Q_ex99_1c_2.0_20s`). Le run lancé le 5 décembre n'a pas abouti avant le gel : **aucun chiffre `test2` n'est mesuré**.
+- **Attaques manquées et faux réveils** : à `+2.0σ`, le 28M manque **3 attaques sur 13** (Ep 4, 5, 11) et déclenche **3 faux réveils** Mistral (10 TP / 3 FP).
+- **F1 du 209M** : le **0.700** correspond à sa propre meilleure règle (`+2.5σ`) ; sur la même règle `+2.0σ` que le 28M, son F1 est **0.667**. Le tableau §2 compare donc chaque modèle à sa meilleure règle, ce qui n'est pas strictement à règle égale.
+- **Règle live ≠ règle mesurée** : la règle live (`server.py`) compare chaque bucket à la prévision à 1 pas, alors que le backtest évalue des horizons mélangés de 1 à 6 pas : la règle déployée n'est pas exactement celle mesurée.
+- **Calibration partielle** : calibration sur les 3000 premiers buckets de 10 s de `train1` (8,3 h), pas tout `train1`.
+- **Labels `test2` non contrôlés** : les labels de `test2` sont recalés à 1 Hz dans `ingest_hai.py` sans contrôle du nombre de lignes : vérité terrain `test2` sous hypothèse non testée.
+- **Un seul jeu de 13 attaques** : l'écart de F1 entre 28M et 209M repose sur 1 à 3 épisodes ; il n'est pas statistiquement établi.
+
+---
+
+## 7. Reproduire le benchmark comparatif
 
 ```bash
 cd projects/amont

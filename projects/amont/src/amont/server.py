@@ -1,16 +1,15 @@
-"""Real-time POC web server for Projet Amont (ClickHouse observations -> Timestral-28M -> predictions -> alerts).
+"""Real-time server: forecasts every sensor and raises alerts (first stages of the Amont flow).
 
-Runs a background loop every 10 seconds:
-1. Queries `observations` up to `now()` (last 256 10s buckets across 49 continuous sensors calibrated on `train1`).
-2. Runs Timestral-28M in a single CPU batch (~30 ms) to forecast the next 6 steps (+10s .. +60s) with quantiles q01..q99.
-3. Persists all forecasts into ClickHouse table `predictions`.
-4. Compares the latest observed bucket against the most recent prior forecast for that timestamp.
-5. Evaluates the backtested quantile heuristic (`>=1 sensor > [q01, q99] + 2.0*std_train` for 2 consecutive ticks, 120s cooldown)
-   and writes triggered alerts into ClickHouse table `alerts` (ready to wake up Mistral Large 4).
-
-Run:
-    cd projects/amont
-    uv run uvicorn amont.server:app --host 0.0.0.0 --port 8000
+Flow: ClickHouse `observations` -> Timestral forecast -> detection rule -> table `alerts`
+-> agent_worker.py -> table `prescriptions` -> human decision (HITL = human in the loop).
+This file covers the first three stages, plus the HTTP API used by the dashboard.
+Reads: `observations` (live data), `hai_23_05` (train1 only, for calibration), `predictions`.
+Writes: `predictions`, `alerts`, and a new `prescriptions` version when a human decides.
+Every 10 seconds it forecasts the next 60 s of 49 sensors with Timestral-28M on CPU.
+q01, q50 and q99 are the 1st percentile, median and 99th percentile of the forecast. q90 is the 90th.
+An alert fires when a sensor leaves [q01, q99] by more than 2.0 std on 2 ticks in a row.
+Here std means the standard deviation of the sensor on `train1`.
+Run: cd projects/amont ; uv run uvicorn amont.server:app --host 0.0.0.0 --port 8000
 """
 
 from __future__ import annotations
@@ -48,7 +47,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("amont.server")
 
-# --- Configuration (backtested defaults from BACKTEST_RESULTS.md) ---
+# Model and table names: environment variables, with defaults chosen by hand.
 MODEL_ID = os.getenv("AMONT_MODEL_ID", "mistralai/Timestral-28M")
 CALIBRATION_TABLE = os.getenv("AMONT_CALIBRATION_TABLE", "hai_23_05")
 OBSERVATIONS_TABLE = os.getenv("AMONT_OBSERVATIONS_TABLE", "observations")
@@ -56,19 +55,28 @@ PREDICTIONS_TABLE = os.getenv("AMONT_PREDICTIONS_TABLE", "predictions")
 ALERTS_TABLE = os.getenv("AMONT_ALERTS_TABLE", "alerts")
 PRESCRIPTIONS_TABLE = os.getenv("AMONT_PRESCRIPTIONS_TABLE", "prescriptions")
 
+# Seconds between two ticks: environment variable, default chosen by hand.
 TICK_INTERVAL_SEC = int(os.getenv("AMONT_TICK_INTERVAL_SEC", "10"))
+# Data shape: 10 s buckets, 256 buckets of context, 6 forecast steps (60 s). Same values as the backtest.
 BUCKET_SEC = 10
 CONTEXT_LEN = 256
 HORIZON = 6
+# Detection rule: defaults taken from the test1 backtest; the live rule compares 1-step-ahead forecasts while the backtest mixes horizons 1 to 6.
+# EXCESS_THRESHOLD (2.0 std): best Event F1 on test1 (BACKTEST_RESULTS.md, section 6). Environment variable.
+# MIN_TRIGGERED_SENSORS (1): chosen by hand.
+# PERSISTENCE_TICKS (2 ticks = 20 s) and COOLDOWN_SEC (120 s): values written in BACKTEST_RESULTS.md.
 EXCESS_THRESHOLD = float(os.getenv("AMONT_EXCESS_THRESHOLD", "2.0"))
 MIN_TRIGGERED_SENSORS = int(os.getenv("AMONT_MIN_TRIGGERED_SENSORS", "1"))
 PERSISTENCE_TICKS = int(os.getenv("AMONT_PERSISTENCE_TICKS", "2"))
 COOLDOWN_SEC = int(os.getenv("AMONT_COOLDOWN_SEC", "120"))
+# Rule name stored in each alert. It encodes the sensor count, the threshold and the persistence in seconds.
 RULE_ID = f"Q_ex99_{MIN_TRIGGERED_SENSORS}c_{EXCESS_THRESHOLD}s_{PERSISTENCE_TICKS * BUCKET_SEC}s"
 
 
 @dataclass
 class RuntimeState:
+    """Mutable state shared by the tick loop and the API. One instance (STATE) per process."""
+
     sensors: list[str] = field(default_factory=list)
     train_stds: dict[str, float] = field(default_factory=dict)
     forecaster: TimestralForecaster | None = None
@@ -91,7 +99,10 @@ STATE = RuntimeState()
 
 
 def ensure_tables() -> None:
-    """Create `predictions` and `alerts` tables in ClickHouse if they do not exist."""
+    """Create the `predictions`, `alerts` and `prescriptions` tables in ClickHouse if they are missing.
+
+    Side effect: runs three CREATE TABLE IF NOT EXISTS commands. Returns nothing.
+    """
     client = get_client()
     try:
         client.command(
@@ -157,9 +168,13 @@ def ensure_tables() -> None:
 
 
 def calibrate_sensors_from_train1() -> tuple[list[str], dict[str, float]]:
-    """Select active continuous sensors and compute per-sensor std strictly from train1 (zero leakage)."""
+    """Pick the usable sensors and compute each sensor's std on `train1` only (no test data is used).
+
+    Reads `hai_23_05`: the first 3000 ten-second buckets of train1. Returns (sensor names, std per sensor).
+    """
     client = get_client()
     try:
+        # Step 1: average each continuous sensor (P1_..P4_ and x100 columns) per 10 s bucket.
         df_train = client.query_df(
             f"""
             SELECT
@@ -175,7 +190,9 @@ def calibrate_sensors_from_train1() -> tuple[list[str], dict[str, float]]:
     finally:
         client.close()
 
+    # Step 2: strip the `avg(...)` wrapper from column names.
     df_train.columns = [c[4:-1] if c.startswith("avg(") and c.endswith(")") else c for c in df_train.columns]
+    # Step 3: keep a sensor if its std is above 1e-3 and it has at least 30 distinct values (thresholds chosen by hand).
     sensors: list[str] = []
     stds: dict[str, float] = {}
     for col in df_train.columns:
@@ -189,6 +206,7 @@ def calibrate_sensors_from_train1() -> tuple[list[str], dict[str, float]]:
 
 
 def _normalize_dt(dt: Any) -> datetime:
+    """Convert a pandas or datetime value to a timezone-aware UTC datetime."""
     if hasattr(dt, "to_pydatetime"):
         dt = dt.to_pydatetime()
     if dt.tzinfo is None:
@@ -197,16 +215,25 @@ def _normalize_dt(dt: Any) -> datetime:
 
 
 def fetch_recent_observations(sensors: list[str], cutoff_ts: datetime | None = None) -> tuple[list[datetime], np.ndarray, list[int]]:
-    """Query the last CONTEXT_LEN 10s buckets from `observations` up to `now()` (or `cutoff_ts`)."""
+    """Read the last CONTEXT_LEN ten-second buckets of `observations`, up to now() or `cutoff_ts`.
+
+    Returns (bucket times, matrix of shape sensors x time, attack label per bucket).
+    The label is ground truth for display only: the detection rule never uses it.
+    """
+    # Step 1: build the time filter. Live mode uses now(); replay mode uses `cutoff_ts`.
     select_cols = ", ".join(f"avg(`{s}`) AS `{s}`" for s in sensors)
     if cutoff_ts is None:
-        where_recent = "ts >= now() - INTERVAL 7200 SECOND AND ts <= now()"
-        where_fallback = "ts <= now()"
+        # Only complete buckets: the bucket currently being filled would be averaged over 1-9 points
+        # instead of 10 and compared to the forecast as if it were final.
+        complete = f"ts < toStartOfInterval(now(), INTERVAL {BUCKET_SEC} SECOND)"
+        where_recent = f"ts >= now() - INTERVAL 7200 SECOND AND {complete}"
+        where_fallback = complete
     else:
         ts_str = cutoff_ts.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         where_recent = f"ts >= toDateTime('{ts_str}', 'UTC') - INTERVAL 7200 SECOND AND ts <= toDateTime('{ts_str}', 'UTC')"
         where_fallback = f"ts <= toDateTime('{ts_str}', 'UTC')"
 
+    # Step 2: average each sensor per bucket. Look back 2 h first, then fall back to all history.
     client = get_client()
     try:
         query_tpl = """
@@ -236,6 +263,7 @@ def fetch_recent_observations(sensors: list[str], cutoff_ts: datetime | None = N
     if df.empty:
         raise RuntimeError(f"No rows found in `{OBSERVATIONS_TABLE}` up to now()")
 
+    # Step 3: return times, a (sensors x time) matrix and the labels.
     buckets = [_normalize_dt(b) for b in df["bucket"].tolist()]
     mat = df[sensors].to_numpy(dtype=np.float32).T  # (S, T)
     labels = [int(x) for x in df["attack"].tolist()]
@@ -243,7 +271,10 @@ def fetch_recent_observations(sensors: list[str], cutoff_ts: datetime | None = N
 
 
 def fetch_prior_predictions(target_ts: datetime) -> dict[str, dict[str, float]]:
-    """Fetch the most recent prediction emitted BEFORE `target_ts` for each sensor."""
+    """For each sensor, read the latest forecast made before `target_ts` and aimed at `target_ts`.
+
+    Reads `predictions`. Returns {sensor: {q01, q10, q50, q90, q99}}. Usually a 1-step-ahead forecast.
+    """
     ts_str = target_ts.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     client = get_client()
     try:
@@ -288,7 +319,7 @@ def insert_predictions(
     q90: np.ndarray,
     q99: np.ndarray,
 ) -> int:
-    """Batch-insert Timestral quantile forecasts into ClickHouse `predictions` table."""
+    """Write the 6-step quantile forecasts of every sensor into `predictions`. Returns the row count."""
     run_dt = run_ts.astimezone(timezone.utc)
     rows = []
     for si, sensor in enumerate(sensors):
@@ -320,7 +351,7 @@ def insert_predictions(
 
 
 def insert_alert(alert: dict[str, Any]) -> None:
-    """Persist a triggered alert in ClickHouse `alerts` table."""
+    """Write one alert row into `alerts`. The status tells the agent worker the alert is ready to process."""
     alert_dt = datetime.fromisoformat(alert["alert_ts"]).astimezone(timezone.utc)
     client = get_client()
     try:
@@ -356,9 +387,14 @@ def insert_alert(alert: dict[str, Any]) -> None:
 
 
 def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
-    """Execute one full real-time cycle: query -> forecast -> store -> compare -> heuristic."""
+    """Run one tick: read data, forecast, store, score, apply the rule.
+
+    Side effects: inserts into `predictions` and, if the rule fires, into `alerts`. Updates STATE.
+    Returns a snapshot dict for /status. `cutoff_ts` replays a past instant instead of now().
+    """
     assert STATE.forecaster is not None and STATE.sensors, "Server not initialized"
 
+    # Step 0: read the last 256 buckets of every sensor.
     buckets, mat, labels = fetch_recent_observations(STATE.sensors, cutoff_ts=cutoff_ts)
     latest_bucket = buckets[-1]
     latest_label = labels[-1]
@@ -370,7 +406,7 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
         logger.info("Waiting for new observations (latest_bucket=%s)", latest_bucket.strftime("%Y-%m-%d %H:%M:%S"))
         return STATE.latest_snapshot or {"status": "waiting", "latest_bucket": latest_bucket.isoformat()}
 
-    # 1. Run Timestral-28M on all 49 sensors in a single CPU batch
+    # Step 1: forecast the next 6 buckets of all sensors in one CPU batch (Timestral-28M).
     t0 = time.perf_counter()
     out = STATE.forecaster.forecast(
         mat.copy(),
@@ -386,10 +422,11 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
     q90 = out.quantile(0.90)[:, 0].numpy()
     q99 = out.quantile(0.99)[:, 0].numpy()
 
-    # 2. Store new predictions in ClickHouse `predictions`
+    # Step 2: store the 6-step forecasts in `predictions`.
     written = insert_predictions(run_ts, latest_bucket, STATE.sensors, q01, q10, q50, q90, q99)
 
-    # 3. Compare latest actual bucket against the prior forecast emitted before `latest_bucket`
+    # Step 3: score each sensor. Compare the latest actual value with the forecast made one tick earlier.
+    # excess_sigma = distance outside [q01, q99], divided by the sensor's std on train1. Zero if inside.
     prior_preds = fetch_prior_predictions(latest_bucket)
     scored: list[dict[str, Any]] = []
     triggered: list[dict[str, Any]] = []
@@ -412,13 +449,15 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
             "forecast_t_plus_60s_q90": round(float(q90[si, -1]), 4),
         }
         scored.append(item)
+        # A sensor is 'triggered' when it is more than EXCESS_THRESHOLD std outside [q01, q99].
         if excess_sigma > EXCESS_THRESHOLD:
             triggered.append(item)
 
     scored.sort(key=lambda x: x["excess_sigma"], reverse=True)
     triggered.sort(key=lambda x: x["excess_sigma"], reverse=True)
 
-    # 4. Apply backtested persistence & cooldown heuristic
+    # Step 4: detection rule. Count consecutive ticks with enough triggered sensors, then check the cooldown.
+    # Skipped sensors without a prior forecast are not scored (warm-up).
     is_new_bucket = STATE.last_observed_bucket is None or latest_bucket > STATE.last_observed_bucket
     if is_new_bucket:
         if len(triggered) >= MIN_TRIGGERED_SENSORS:
@@ -427,11 +466,13 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
             STATE.consecutive_hits = 0
         STATE.last_observed_bucket = latest_bucket
 
+    # No new alert within COOLDOWN_SEC of the previous one.
     in_cooldown = (
         STATE.last_alert_ts is not None
         and (latest_bucket - STATE.last_alert_ts).total_seconds() < COOLDOWN_SEC
     )
 
+    # Step 5: fire an alert if the sensors stayed out for PERSISTENCE_TICKS ticks and no cooldown is active.
     alert_created: dict[str, Any] | None = None
     if is_new_bucket and STATE.consecutive_hits >= PERSISTENCE_TICKS and not in_cooldown and triggered:
         alert_created = {
@@ -445,6 +486,7 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
             "ground_truth_label": latest_label,
             "status": "WAKEUP_MISTRAL_READY",
         }
+        # Write the alert to `alerts`; agent_worker.py picks it up from there.
         insert_alert(alert_created)
         STATE.last_alert_ts = latest_bucket
         STATE.alerts_triggered += 1
@@ -460,6 +502,7 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
             latest_label,
         )
 
+    # Step 6: update counters and build the snapshot returned by /status.
     STATE.tick_count += 1
     STATE.predictions_written += written
     STATE.last_latency_ms = round(latency_ms, 1)
@@ -497,22 +540,31 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
 
 
 async def background_loop(stop_event: asyncio.Event) -> None:
-    """Run one forecast+detection tick every TICK_INTERVAL_SEC seconds."""
+    """Call run_single_tick_sync every TICK_INTERVAL_SEC seconds until `stop_event` is set.
+
+    An error is logged and kept in STATE.last_error. The loop then continues. The lock prevents overlap with POST /tick.
+    """
+    clock = asyncio.get_running_loop().time
     while not stop_event.is_set():
+        started = clock()
         try:
             async with STATE.lock:
                 await asyncio.to_thread(run_single_tick_sync)
         except Exception as exc:
             STATE.last_error = str(exc)
             logger.exception("Error in background tick: %s", exc)
+        # Sleep only the rest of the period. A full sleep after a 4 s tick made the loop run every
+        # 14 s and skip one 10 s bucket in three, so the "2 buckets in a row" rule could not fire.
+        remaining = max(0.5, TICK_INTERVAL_SEC - (clock() - started))
         try:
-            await asyncio.wait_for(stop_event.wait(), timeout=TICK_INTERVAL_SEC)
+            await asyncio.wait_for(stop_event.wait(), timeout=remaining)
         except asyncio.TimeoutError:
             pass
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    """Start-up: create tables, calibrate sensors on train1, load Timestral, start the tick loop. Shutdown: stop it."""
     logger.info("Starting Amont POC server | model=%s | interval=%ds", MODEL_ID, TICK_INTERVAL_SEC)
     await asyncio.to_thread(ensure_tables)
     sensors, stds = await asyncio.to_thread(calibrate_sensors_from_train1)
@@ -541,6 +593,7 @@ app = FastAPI(
     telemetry={"tracing": False, "logs": False, "metrics": False},
 )
 
+# CORS is open to every origin. This is a demo server without authentication.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -551,6 +604,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict[str, Any]:
+    """Report server counters and the last error. Status is 'degraded' if the last tick failed."""
     return {
         "status": "ok" if STATE.last_error is None else "degraded",
         "model_id": MODEL_ID,
@@ -568,6 +622,7 @@ def health() -> dict[str, Any]:
 
 @app.get("/status")
 def status() -> dict[str, Any]:
+    """Return the snapshot of the latest tick, or 'initializing' before the first one."""
     return STATE.latest_snapshot or {"status": "initializing"}
 
 
@@ -589,6 +644,7 @@ def latest_predictions(
     sensor: str = Query(default="P1_PCV01Z", description="Sensor name"),
     limit: int = Query(default=30, ge=1, le=200),
 ) -> dict[str, Any]:
+    """Return the latest forecast per target time for one sensor, oldest first. Reads `predictions`."""
     if sensor not in STATE.train_stds:
         raise HTTPException(status_code=404, detail=f"Unknown sensor '{sensor}'. Active sensors: {len(STATE.sensors)}")
     client = get_client()
@@ -621,6 +677,7 @@ def latest_predictions(
 
 @app.get("/alerts")
 def list_alerts(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    """Return the newest alerts from `alerts`, with the triggered sensors decoded from JSON."""
     client = get_client()
     try:
         df = client.query_df(
@@ -650,13 +707,55 @@ def list_alerts(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
 
 
 class DecisionRequest(BaseModel):
+    """Body of the decision endpoint: the human choice and who made it."""
+
     decision: str  # "APPROVED" or "REJECTED"
     reviewer: str = "operator"
 
 
+def _forecast_intervals_for(alert_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Read the Timestral t+60s range (q50/q90) of the first triggered sensor of each linked alert.
+
+    Tolerant: any failure or missing/odd JSON yields no entry (the API then returns null), never a 500.
+    """
+    if not alert_ids:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    client = None
+    try:
+        client = get_client()
+        df = client.query_df(
+            f"SELECT alert_id, triggered_sensors_json FROM {ALERTS_TABLE} WHERE alert_id IN {{ids:Array(String)}}",
+            parameters={"ids": alert_ids},
+        )
+        for row in df.to_dict(orient="records"):
+            try:
+                sensors = json.loads(row["triggered_sensors_json"] or "[]")
+                first = sensors[0]
+                out[str(row["alert_id"])] = {
+                    "sensor": first.get("sensor"),
+                    "q50": first.get("forecast_t_plus_60s_q50"),
+                    "q90": first.get("forecast_t_plus_60s_q90"),
+                }
+            except Exception:  # noqa: BLE001 - malformed row -> null for this prescription only
+                continue
+    except Exception as exc:  # noqa: BLE001 - e.g. alerts table absent
+        logger.warning("forecast interval lookup failed: %s", exc)
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:  # noqa: BLE001
+                pass
+    return out
+
+
 @app.get("/prescriptions")
 def list_prescriptions(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
-    """Return latest version of each prescription (ReplacingMergeTree + FINAL)."""
+    """Return the latest version of each prescription, newest first, with the Timestral range of its alert.
+
+    FINAL makes ClickHouse keep only the highest `version` per alert. Reads `prescriptions` and `alerts`.
+    """
     client = get_client()
     try:
         df = client.query_df(
@@ -686,26 +785,40 @@ def list_prescriptions(limit: int = Query(default=20, ge=1, le=100)) -> dict[str
     finally:
         client.close()
     records = df.to_dict(orient="records")
+    intervals = _forecast_intervals_for([str(r["alert_id"]) for r in records])
     for r in records:
         r["created_ts"] = str(r["created_ts"])
+        r["forecast_interval_t60"] = intervals.get(str(r["alert_id"]))
     return {"count": len(records), "prescriptions": records}
 
 
 @app.post("/prescriptions/{alert_id}/decision")
 def decide_prescription(alert_id: str, body: DecisionRequest) -> dict[str, Any]:
-    """HITL approval/rejection: inserts a new version into ReplacingMergeTree (no ALTER UPDATE)."""
+    """Record the human decision (APPROVED or REJECTED) on a pending prescription.
+
+    Inserts a new row with version + 1 into `prescriptions`. Errors: 404 if absent, 409 if already decided.
+    Nothing is executed on the plant: the decision is only stored.
+    """
     decision = body.decision.upper()
     if decision not in {"APPROVED", "REJECTED"}:
         raise HTTPException(status_code=400, detail="decision must be 'APPROVED' or 'REJECTED'")
 
+    # Step 1: load the current version and refuse a second decision.
     client = get_client()
     try:
         df = client.query_df(
-            f"SELECT * FROM {PRESCRIPTIONS_TABLE} FINAL WHERE alert_id = '{alert_id}' LIMIT 1"
+            f"SELECT * FROM {PRESCRIPTIONS_TABLE} FINAL WHERE alert_id = {{a:String}} LIMIT 1",
+            parameters={"a": alert_id},
         )
         if df.empty:
             raise HTTPException(status_code=404, detail=f"Prescription for alert_id='{alert_id}' not found")
         row = df.iloc[0].to_dict()
+        if str(row["status"]) != "PENDING_HUMAN_APPROVAL":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Prescription for alert_id='{alert_id}' was already decided ({row['status']}); decisions are final",
+            )
+        # Step 2: copy the row with the new status and reviewer. ClickHouse keeps the highest version.
         new_version = int(row["version"]) + 1
         created_dt = _normalize_dt(row["created_ts"])
         client.insert(
@@ -754,9 +867,10 @@ def decide_prescription(alert_id: str, body: DecisionRequest) -> dict[str, Any]:
     return {"alert_id": alert_id, "status": decision, "version": new_version, "reviewer": body.reviewer}
 
 
+# Scripted page: the "web result" that simulated_web_search in agent_worker.py points to. Not real news.
 @app.get("/news/hurricane-alert", response_class=HTMLResponse)
 def hurricane_news_page() -> str:
-    """Simulated breaking-news weather bulletin page linked by Mistral Large 4 prescriptions."""
+    """Serve a fake weather bulletin (hurricane Atlas). It is a scripted scenario for the demo, not real data."""
     now_str = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
     return f"""<!DOCTYPE html>
 <html lang="fr">

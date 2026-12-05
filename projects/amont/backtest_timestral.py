@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -160,8 +161,9 @@ def benchmark_model(
     sensors: list[str],
     timestamps: list[str],
     origins: list[int],
+    fixed_rule_id: str | None = None,
 ) -> dict:
-    """Run rolling-origin benchmark for one Timestral model on test1."""
+    """Run rolling-origin benchmark for one Timestral model on the evaluation split."""
     n_sensors = mat.shape[0]
     eval_start = origins[0]
     eval_end = origins[-1] + HORIZON
@@ -266,7 +268,13 @@ def benchmark_model(
         rules_summary.append({"id": rule_id, "rule": label, **metrics})
         episodes_by_rule[rule_id] = ep_details
 
-    best_rule = max(rules_summary, key=lambda r: r["event_f1"])
+    if fixed_rule_id is None:
+        best_rule = max(rules_summary, key=lambda r: r["event_f1"])
+    else:
+        matches = [r for r in rules_summary if r["id"] == fixed_rule_id]
+        if not matches:
+            raise SystemExit(f"--fixed-rule {fixed_rule_id!r} unknown; available: {[r['id'] for r in rules_summary]}")
+        best_rule = matches[0]
 
     return {
         "model_id": model_id,
@@ -292,7 +300,15 @@ def benchmark_model(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare Timestral-28M vs Timestral-209M on HAI 23.05 test1")
     parser.add_argument("--models", nargs="+", default=DEFAULT_MODELS, help="Timestral model IDs to benchmark")
+    parser.add_argument("--eval-split", default="test1", help="Split evaluated (calibration stays on train1)")
+    parser.add_argument("--fixed-rule", default=None, help="Report this rule id as the retained rule instead of max event_f1")
+    parser.add_argument("--out", default=None, help="Output JSON path (default: results/backtest_results.json)")
     args = parser.parse_args()
+    eval_split = args.eval_split
+    if not re.fullmatch(r"[A-Za-z0-9_]+", eval_split):
+        raise SystemExit(f"invalid --eval-split {eval_split!r}")
+    out_path = Path(args.out).resolve() if args.out else RESULTS_PATH
+    rule_selection = "frozen_from_test1" if args.fixed_rule else "max_f1_on_eval_split"
 
     t0 = time.perf_counter()
     client = get_client()
@@ -316,7 +332,7 @@ def main() -> None:
                 max(label) AS attack,
                 COLUMNS('^(P[1-4]_|x100)') APPLY(avg)
             FROM hai_23_05
-            WHERE split = 'test1'
+            WHERE split = '{eval_split}'
             GROUP BY bucket
             ORDER BY bucket
             """
@@ -349,7 +365,7 @@ def main() -> None:
     model_results = {}
     for model_id in args.models:
         print(f"\n>>> Benchmarking {model_id} ...", flush=True)
-        res = benchmark_model(model_id, mat, attack, train_stds_arr, sensors, timestamps, origins)
+        res = benchmark_model(model_id, mat, attack, train_stds_arr, sensors, timestamps, origins, args.fixed_rule)
         model_results[model_id] = res
         fq = res["forecast_quality_normal"]
         print(
@@ -367,7 +383,9 @@ def main() -> None:
     payload = {
         "config": {
             "calibration_split": "train1",
-            "evaluation_split": "test1",
+            "evaluation_split": eval_split,
+            "rule_selection": rule_selection,
+            "fixed_rule_id": args.fixed_rule,
             "bucket_sec": BUCKET_SEC,
             "context_len": CONTEXT_LEN,
             "horizon_steps": HORIZON,
@@ -385,9 +403,9 @@ def main() -> None:
         "sensors": sensors,
     }
 
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(json.dumps(payload, indent=2))
-    print(f"\nSaved comparison JSON to: {RESULTS_PATH}")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2))
+    print(f"\nSaved comparison JSON to: {out_path}")
 
 
 if __name__ == "__main__":
