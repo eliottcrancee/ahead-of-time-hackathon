@@ -11,7 +11,8 @@ Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response acro
 ├── docs/                            # Slides officielles, specs & notes
 ├── datasets/                        # Données brutes locales (gitignored)
 └── projects/
-    └── amont/                       # Projet principal Python (uv + pyproject.toml)
+    ├── amont/                       # Projet principal Python (uv + pyproject.toml)
+    └── starter-forecast-prescribe/  # Starter + Move 4 (agents lecture seule, critic, HITL) — voir MOVE4_READONLY_CRITIC.md
 ```
 
 ## Quickstart (`projects/amont`)

@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poste opérateur barrage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Silkscreen&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ["Inter", "system-ui", "sans-serif"], mono: ["JetBrains Mono", "ui-monospace", "monospace"], px: ["Silkscreen", "JetBrains Mono", "monospace"] },
+    colors: { real: "#111827", pred: "#4a6378", p1: "#d32f2f", p2: "#f2b705" } } } };
+</script>
+<style>
+  /* VOICE: écran d'exploitation, opérateur terrain, lisible à 1 m avec des gants.
+     IDEA: HMI haute performance (ISA-101) en pixel art : gris au repos, couleur = alarme uniquement.
+     PICTURE: synoptique pixel du barrage + indicateurs analogiques (plage prévue vs mesure).
+     COLOUR and TYPE: niveaux de gris, rouge P1 / jaune P2 doublés d'une forme et d'un chiffre ; Silkscreen pour les titres, Inter/JetBrains pour les valeurs.
+     LAYOUT: alarmes | alerte détaillée | synoptique, empilés sur tablette. */
+  :root { color-scheme: light; }
+  body { background:#d6d8db; }
+  .pxbox { background:#eceef0; border:2px solid #3f444a; box-shadow:4px 4px 0 #3f444a; }
+  .pxbtn { border:2px solid #1f2328; box-shadow:3px 3px 0 #1f2328; min-height:48px; }
+  .pxbtn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 #1f2328; }
+  .pxbtn:focus-visible, button:focus-visible { outline:3px solid #111827; outline-offset:2px; }
+  .crisp { shape-rendering:crispEdges; image-rendering:pixelated; }
+  .blink { animation:blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility:hidden; } }
+  @media (prefers-reduced-motion: reduce) { .blink { animation:none; } }
+  .ttl { font-family:"Silkscreen","JetBrains Mono",monospace; letter-spacing:.02em; }
+</style>
+</head>
+<body class="font-sans text-real antialiased">
+
+<header class="bg-[#2b2f33] text-[#e8eaec] border-b-4 border-[#14171a]">
+  <div class="max-w-[1500px] mx-auto px-5 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+    <div class="ttl text-lg">Poste opérateur</div>
+    <div id="site" class="text-[#aab0b6] text-sm"></div>
+    <div id="status" class="flex items-center gap-2 text-sm font-semibold"></div>
+    <div class="flex items-center gap-2 text-xs"><span id="srcBadge" class="font-mono font-bold px-2 py-0.5 border-2"></span>
+      <select id="srcSel" class="hidden bg-[#2b2f33] border border-[#8b9096] text-xs py-0.5"><option value="auto">auto (upstream puis fixtures)</option><option value="fixtures">fixtures locales</option></select></div>
+    <div class="ml-auto flex flex-wrap items-center gap-4 text-xs text-[#c9cdd1]">
+      <span class="flex items-center gap-1.5"><span class="inline-block w-6 h-[3px] bg-white"></span>Mesure réelle</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block w-6 h-3 bg-[#8aa1b4]/50 border-t-2 border-dashed border-[#8aa1b4]"></span>Prévision Timestral</span>
+      <span class="flex items-center gap-1.5" id="legendP1"></span><span class="flex items-center gap-1.5" id="legendP2"></span>
+    </div>
+  </div>
+  <div id="snapBanner" class="hidden bg-[#f2b705] text-[#1f2328] text-xs border-t-2 border-[#14171a]">
+    <div class="max-w-[1500px] mx-auto px-5 py-1.5"><b>Instantané de démo, sans backend.</b> Barrage simulé, attaque injectée (capteur de niveau figé + vanne qui s'ouvre). Sorties réelles de Timestral-28M, mistral-large-4 et du critique, capturées le 5 déc. 2026. Décisions et acquittements ne sont enregistrés nulle part.</div>
+  </div>
+</header>
+
+<div id="empty" class="hidden max-w-xl mx-auto mt-24 text-center">
+  <p id="emptyHint" class="mb-4"></p>
+  <button onclick="runDemo()" class="pxbtn px-4 bg-[#2b2f33] text-white font-semibold">Lancer la démo (historique, attaque, agents, critique)</button>
+</div>
+
+<main id="app" class="hidden max-w-[1400px] mx-auto p-4 grid gap-5 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]">
+  <aside class="space-y-4">
+    <div class="pxbox p-3">
+      <div class="flex items-center justify-between mb-2"><h2 class="ttl text-sm">Alarmes actives</h2><span id="alarmCount" class="text-xs"></span></div>
+      <div id="alerts" class="space-y-2"></div>
+    </div>
+    <button onclick="runDemo()" id="demoBtn" class="pxbtn w-full bg-[#eceef0] text-sm font-semibold">Rejouer la démo</button>
+  </aside>
+
+  <!-- Niveau 1 : vue d'ensemble -->
+  <section id="overview" class="min-w-0">
+    <div class="pxbox p-4">
+      <div class="flex flex-wrap items-baseline gap-3 mb-3"><h2 class="ttl text-base">Vue d'ensemble · barrage</h2>
+        <span class="text-xs text-[#4b5157]">Cliquez une alarme ou un capteur pour le détail.</span></div>
+      <svg id="dam" viewBox="0 0 320 176" class="crisp w-full h-auto bg-[#c9ccd0] border-2 border-[#3f444a]"></svg>
+      <div id="faceplates" class="mt-4 grid gap-3 md:grid-cols-3"></div>
+      <div id="atk" class="mt-4"></div>
+      <div id="bt" class="mt-3 text-xs text-[#4b5157]"></div>
+    </div>
+  </section>
+
+  <!-- Niveau 2 : une alarme -->
+  <section id="detail" class="hidden min-w-0 space-y-5">
+    <button data-back="1" class="pxbtn px-4 bg-[#eceef0] text-sm font-semibold">← Vue d'ensemble</button>
+    <div class="pxbox p-5">
+      <div id="alertHead"></div>
+      <div id="compare" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4"></div>
+      <details class="mt-4"><summary class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center">Voir la courbe prévision / mesure ▾</summary>
+        <div id="chart" class="w-full h-[280px] mt-2 bg-white border-2 border-[#3f444a]"></div>
+        <p class="text-xs text-[#4b5157] mt-2">Bande grise-bleue : ce que Timestral prévoyait (8 cas sur 10 doivent y tomber). Trait noir : la mesure réelle. Losange rouge : mesure hors prévision.</p>
+      </details>
+      <details class="mt-1" open><summary id="hypsSummary" class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center"></summary>
+        <div id="hyps" class="grid gap-2 md:grid-cols-2 mt-2"></div></details>
+    </div>
+    <div class="pxbox p-5">
+      <div class="flex flex-wrap items-center gap-4 mb-3"><h3 class="ttl text-base">Que faire ?</h3><div id="steps3"></div></div>
+      <div id="rxs" class="space-y-4"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#2b2f33] text-white text-sm px-4 py-3 border-2 border-black shadow-[4px_4px_0_#000] hidden"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.1/echarts.min.js"></script>
+<script>
+{
+const ACTIONS = {
+  switch_to_redundant_sensor: "Basculer sur le capteur de niveau redondant",
+  manual_field_reading: "Relever le niveau sur place",
+  freeze_automatic_setpoints: "Geler les consignes automatiques",
+  switch_gate_to_local_manual: "Passer la vanne 1 en commande locale manuelle",
+  adjust_gate_opening: "Réduire l'ouverture de la vanne 1",
+  isolate_scada_segment: "Isoler le segment SCADA",
+  open_spillway_gate: "Ouvrir la vanne d'évacuateur",
+  increase_turbine_outflow: "Augmenter le débit turbiné",
+  alert_downstream_authorities: "Alerter les autorités en aval",
+};
+const STATUS = { pending_approval: "EN ATTENTE", approved_simulated: "APPROUVÉE (SIMULÉE)", rejected: "REJETÉE", blocked_by_critic: "BLOQUÉE PAR LE CRITIQUE" };
+const HYP = { "validée": "✔ CONFIRMÉE", "non concluante": "? À VÉRIFIER", "écartée": "✘ ÉCARTÉE" };
+const snapEl = document.getElementById("snapshot");
+const OFFLINE = !!snapEl;
+const ACK = new Set();
+let S = null, sel = null, chart = null, view = "overview";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (v, u) => `${Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 2 })}${u ? " " + u : ""}`;
+const hhmm = t => t ? String(t).slice(11, 16) : "";
+const $ = id => document.getElementById(id);
+
+/* ISA-101 / ISA-18.2: priority = colour + shape + number, never colour alone. */
+function alarmIcon(sev, size = 18, blink = false) {
+  const cls = `crisp inline-block align-middle ${blink ? "blink" : ""}`;
+  return sev === "critique"
+    ? `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 9 9" aria-label="Priorité 1"><path d="M4 0h1v1h1v1h1v1h1v1h1v1H8v1H7v1H6v1H5v1H4V8H3V7H2V6H1V5H0V4h1V3h1V2h1V1h1z" fill="#d32f2f" stroke="#111" stroke-width=".4"/><text x="4.5" y="6.4" font-size="5" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-weight="700">1</text></svg>`
+    : `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 9 9" aria-label="Priorité 2"><path d="M4 0h1v2h1v2h1v2h1v2h1v1H0V8h1V6h1V4h1V2h1z" fill="#f2b705" stroke="#111" stroke-width=".4"/><text x="4.5" y="8" font-size="5" text-anchor="middle" fill="#111" font-family="JetBrains Mono" font-weight="700">2</text></svg>`;
+}
+$("legendP1").innerHTML = alarmIcon("critique", 14) + "P1 urgent";
+$("legendP2").innerHTML = alarmIcon("attention", 14) + "P2 à surveiller";
+
+/* Visual helpers: one bullet gauge everywhere = forecast band (blue-grey) + real value (black marker). */
+function bar(s, h = "h-5") {
+  const i = s.observed.length - 1, lo = s.q10[i], hi = s.q90[i], v = s.observed[i];
+  let mn = Math.min(lo, v), mx = Math.max(hi, v); const pad = (mx - mn) * 0.15 || 1; mn -= pad; mx += pad;
+  const pos = x => ((x - mn) / (mx - mn) * 100).toFixed(1), out = v < lo || v > hi;
+  return `<div class="relative ${h} bg-[#d3d6d9] border-2 border-[#3f444a]">
+    <div class="absolute inset-y-0 bg-[#8aa1b4] border-x-2 border-dashed border-pred" style="left:${pos(lo)}%;width:${Math.max(1, pos(hi) - pos(lo))}%"></div>
+    <div class="absolute -inset-y-1 w-[5px] ${out ? "bg-p1" : "bg-[#111]"} border border-[#111]" style="left:calc(${pos(v)}% - 2px)"></div></div>`;
+}
+const ICON = {
+  sensor: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M2 2h12v12H2z" fill="none" stroke="#111" stroke-width="2"/><path d="M5 10h2V6h2v6h2V4" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  gate: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M1 2h3v12H1zM12 2h3v12h-3z" fill="#3f444a"/><path d="M4 9h8v5H4z" fill="#111"/><path d="M6 5h4M8 3v4" stroke="#111" stroke-width="2"/></svg>',
+  switch: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  shield: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z" fill="none" stroke="#111" stroke-width="2"/><path d="M5 8l2 2 4-4" stroke="#111" stroke-width="2" fill="none"/></svg>',
+  water: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M8 1L3 9a5 5 0 0010 0z" fill="#8aa1b4" stroke="#111" stroke-width="1.5"/></svg>',
+  phone: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M3 1h4l1 4-2 1c1 2 2 3 4 4l1-2 4 1v4c-7 1-13-5-12-12z" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  ok: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M2 8l4 4 8-8" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  up: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M8 2v12M3 7l5-5 5 5" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  no: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  undo: '<svg viewBox="0 0 16 16" class="crisp w-4 h-4 inline"><path d="M5 2L1 6l4 4M1 6h9a4 4 0 010 8H6" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  warn: '<svg viewBox="0 0 16 16" class="crisp w-4 h-4 inline"><path d="M8 1l7 14H1z" fill="#f2b705" stroke="#111"/><path d="M8 6v4M8 12v1" stroke="#111" stroke-width="2"/></svg>',
+};
+const ACT_ICON = t => /sensor|reading/.test(t) ? ICON.switch : /gate|spillway/.test(t) ? ICON.gate : /isolate|freeze|scada/.test(t) ? ICON.shield : /outflow|turbine/.test(t) ? ICON.water : /alert/.test(t) ? ICON.phone : ICON.shield;
+function steps(n) {
+  return `<ol class="flex items-center gap-2 text-xs font-semibold">${["Constater", "Comprendre", "Décider"].map((t, i) =>
+    `<li class="flex items-center gap-1.5 ${i + 1 <= n ? "" : "opacity-40"}"><span class="w-6 h-6 grid place-items-center border-2 border-[#111] ${i + 1 === n ? "bg-[#111] text-white" : "bg-white"} font-mono">${i + 1}</span>${t}</li>${i < 2 ? '<span class="w-6 h-[2px] bg-[#3f444a]"></span>' : ""}`).join("")}</ol>`;
+}
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 4000); }
+
+async function load() {
+  if (OFFLINE) { S = S || JSON.parse(snapEl.textContent); $("snapBanner").classList.remove("hidden"); $("demoBtn").textContent = "Réinitialiser l'instantané"; }
+  else S = await (await fetch("/api/operator/situation?source=" + $("srcSel").value)).json();
+  const live = S.source === "upstream";
+  $("srcBadge").textContent = live ? "SOURCE : UPSTREAM LIVE" : "SOURCE : FIXTURES";
+  $("srcBadge").className = "font-mono font-bold px-2 py-0.5 border-2 " + (live ? "border-white bg-white text-[#111]" : "border-[#8b9096] text-[#c9cdd1]");
+  $("srcBadge").title = S.source_detail || "";
+  if (!OFFLINE) $("srcSel").classList.remove("hidden");
+  if (S.empty) { $("empty").classList.remove("hidden"); $("app").classList.add("hidden"); $("emptyHint").textContent = S.hint; return; }
+  $("empty").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("site").textContent = S.site;
+  if (sel && !S.alerts.find(a => a.id === sel)) { sel = null; view = "overview"; }
+  render();
+}
+
+function render() {
+  renderStatus(); renderAlerts();
+  $("overview").classList.toggle("hidden", view !== "overview"); $("detail").classList.toggle("hidden", view !== "detail");
+  if (view === "overview") { renderBacktest(); renderDam(); renderFaceplates(); } else { renderDetail(); renderHyps(); }
+}
+
+function renderStatus() {
+  const p1 = S.alerts.filter(a => a.severity === "critique").length, unack = S.alerts.filter(a => !ACK.has(a.id)).length;
+  $("status").innerHTML = S.alerts.length
+    ? `${alarmIcon(p1 ? "critique" : "attention", 18, unack > 0)}<span>${esc(S.status.toUpperCase())}</span><span class="text-[#aab0b6] font-normal">· ${unack} non acquittée(s)</span>`
+    : `<span class="text-[#aab0b6]">Aucune alarme</span>`;
+}
+
+function renderAlerts() {
+  $("alarmCount").textContent = `${S.alerts.length} active(s)`;
+  $("alerts").innerHTML = S.alerts.length ? S.alerts.map(a => {
+    const on = a.id === sel, acked = ACK.has(a.id);
+    const open = a.proposals.filter(id => S.proposals.find(p => p.id === id)?.status === "pending_approval").length;
+    return `<div class="border-2 ${on ? "border-[#111] bg-white shadow-[3px_3px_0_#111]" : "border-[#8b9096] bg-[#f5f6f7]"}">
+      <button data-alert="${a.id}" class="w-full text-left p-3 min-h-[48px]">
+        <div class="flex items-center gap-2 text-xs font-mono">${alarmIcon(a.severity, 18, !acked)}
+          <span class="font-bold">${esc(hhmm(a.since))}</span><span>${esc(a.tag)}</span>
+          <span class="ml-auto ${acked ? "text-[#6b7177]" : "font-bold"}">${acked ? "ACQUITTÉE" : "NON ACQUITTÉE"}</span></div>
+        <div class="font-semibold mt-1.5 leading-snug">${esc(a.title)}</div>
+        <div class="mt-2">${bar(sensorOf(a.tag), "h-4")}</div>
+        <div class="flex justify-between text-[11px] font-mono mt-1"><b>${fmt(a.observed, a.unit)}</b>${open ? `<span class="flex items-center gap-1">${ICON.ok.replace("w-5 h-5", "w-3 h-3")} ${open} à décider</span>` : ""}</div>
+      </button>
+      ${acked ? "" : `<button data-ack="${a.id}" class="w-full border-t-2 border-[#8b9096] py-2 text-xs font-semibold hover:bg-[#e2e4e6] min-h-[44px]">Acquitter</button>`}
+    </div>`; }).join("") : `<div class="text-sm">Aucune alarme.</div>`;
+}
+
+function renderBacktest() {
+  const k = S.attack_backtest;
+  $("atk").innerHTML = k ? `<div class="border-2 border-[#3f444a] bg-white p-3">
+    <div class="flex flex-wrap items-baseline gap-x-3"><h3 class="ttl text-sm">Backtest attaques · HAI ${esc(k.split)} (jamais vu)</h3><span class="text-xs text-[#4b5157]">${esc(k.model_id)} · règle ${esc(k.rule)}</span></div>
+    <div class="grid grid-cols-3 gap-3 mt-2 font-mono">
+      <div><div class="text-3xl font-bold">${k.detected}/${k.total}</div><div class="text-xs font-sans">attaques détectées</div></div>
+      <div><div class="text-3xl font-bold">${k.median_delay_s} s</div><div class="text-xs font-sans">délai médian de détection</div></div>
+      <div><div class="text-3xl font-bold">${k.false_wakeups}</div><div class="text-xs font-sans">fausses alertes (Mistral réveillé à tort)</div></div></div>
+    <details class="mt-2"><summary class="cursor-pointer list-none text-xs underline">Les ${k.missed.length} attaques ratées ▾</summary>
+      <ul class="text-xs font-mono mt-1 space-y-0.5">${k.missed.map(e => `<li>épisode ${e.episode} · ${esc(e.start_ts)} · ${e.duration_s ?? "?"} s · capteur ${esc(e.top_sensor ?? "?")}</li>`).join("")}</ul></details>
+    <div class="text-[10px] text-[#6b7177] mt-1">Source : ${esc(k.source)}</div></div>` : "";
+  const b = S.backtest;
+  $("bt").innerHTML = b.coverage_pct == null ? "Pas de backtest mesuré." :
+    `Fiabilité des prévisions : <b class="font-mono">${b.coverage_pct} %</b> des mesures réelles dans la bande annoncée à 80 % (${esc(b.source)}).`;
+}
+
+function sensorOf(tag) { return S.sensors.find(s => s.tag === tag); }
+
+function renderDetail() {
+  const a = S.alerts.find(x => x.id === sel);
+  const s = a ? sensorOf(a.tag) : S.sensors[1];
+  $("alertHead").innerHTML = a ? `<div class="mb-3">${steps(1)}</div>
+    <div class="flex flex-wrap items-center gap-2 text-xs font-mono">${alarmIcon(a.severity, 22, !ACK.has(a.id))}
+      <span class="font-bold">${a.severity === "critique" ? "PRIORITÉ 1" : "PRIORITÉ 2"}</span><span>${esc(a.tag)} · ${esc(a.label)}</span>
+      <span class="text-[#4b5157]">depuis ${esc(a.since)} · ${a.points_outside}/${a.window} mesures hors prévision</span></div>
+    <h1 class="text-[30px] font-bold mt-2 leading-tight">${esc(a.title)}</h1>
+` : `<h1 class="text-xl font-semibold">Aucune alarme · ${esc(s.label)}</h1>`;
+  const last = s.observed.length - 1;
+  $("compare").innerHTML = `
+    <div class="border-[3px] border-[#111] bg-white p-3"><div class="ttl text-xs">Mesure réelle · capteur</div>
+      <div class="font-mono text-4xl font-bold mt-1">${fmt(s.observed[last], s.unit)}</div>
+      <div class="text-xs mt-1">${esc(s.ts_window?.[last] || "")}${s.flatline ? ` · <b>identique depuis ${s.window} h</b>` : ""}</div></div>
+    <div class="border-[3px] border-dashed border-pred bg-[#e3e9ee] p-3"><div class="ttl text-xs text-pred">Prévision Timestral · modèle</div>
+      <div class="font-mono text-4xl font-bold text-pred mt-1">${fmt(s.q10[last])}…${fmt(s.q90[last], s.unit)}</div>
+      <div class="text-xs mt-1">valeur la plus probable ${fmt(s.q50[last], s.unit)}</div></div>
+    <div class="sm:col-span-2">${bar(s, "h-8")}<div class="flex justify-between text-[11px] font-mono mt-1"><span>▮ bleu = prévu</span><span>${(s.observed[last] < s.q10[last] || s.observed[last] > s.q90[last]) ? "▌ rouge = réel, HORS prévision" : "▌ noir = réel, dans la prévision"}</span></div></div>`;
+  drawChart(s);
+  $("rxs").innerHTML = renderRx(a);
+  $("steps3").innerHTML = steps(3);
+}
+
+function drawChart(s) {
+  chart = chart || echarts.init($("chart"), null, { renderer: "svg" });
+  const h = s.history.length, n = h + s.observed.length;
+  const x = [...(s.ts_history || []), ...(s.ts_window || [])].map(hhmm);
+  const pad = Array(h).fill(null);
+  const realHist = [...s.history, ...Array(s.observed.length).fill(null)];
+  const realWin = [...Array(h - 1).fill(null), s.history[h - 1], ...s.observed];
+  const out = s.observed.map((v, i) => (v < s.q10[i] || v > s.q90[i]) ? [h + i, v] : null).filter(Boolean);
+  chart.setOption({
+    animation: false, textStyle: { fontFamily: "JetBrains Mono" }, grid: { left: 56, right: 16, top: 34, bottom: 28 },
+    legend: { top: 4, right: 8, textStyle: { fontSize: 11, color: "#111" }, data: ["Mesure réelle", "Prévision médiane", "Prévision q10–q90"] },
+    tooltip: { trigger: "axis", valueFormatter: v => v == null ? "–" : fmt(v, s.unit) },
+    xAxis: { type: "category", data: x, boundaryGap: false, axisLine: { lineStyle: { color: "#3f444a" } }, axisLabel: { color: "#30353a", fontSize: 10 } },
+    yAxis: { type: "value", scale: true, axisLabel: { color: "#30353a", fontSize: 10 }, splitLine: { lineStyle: { color: "#e5e7ea" } } },
+    series: [
+      { name: "bande-bas", type: "line", step: "middle", data: [...pad, ...s.q10], stack: "band", symbol: "none", lineStyle: { opacity: 0 }, tooltip: { show: false } },
+      { name: "Prévision q10–q90", type: "line", step: "middle", data: [...pad, ...s.q90.map((v, i) => +(v - s.q10[i]).toFixed(4))], stack: "band", symbol: "none",
+        lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(74,99,120,.28)" }, itemStyle: { color: "rgba(74,99,120,.5)" }, tooltip: { show: false } },
+      { name: "Prévision médiane", type: "line", step: "middle", data: [...pad, ...s.q50], symbol: "none", lineStyle: { color: "#4a6378", type: "dashed", width: 2 }, itemStyle: { color: "#4a6378" },
+        markLine: { symbol: "none", silent: true, lineStyle: { color: "#3f444a", type: "solid", width: 2 }, label: { formatter: "début prévision", color: "#30353a", fontSize: 10 }, data: [{ xAxis: h }] } },
+      { name: "Mesure réelle", type: "line", step: "middle", data: realHist, symbol: "none", lineStyle: { color: "#111827", width: 2 }, itemStyle: { color: "#111827" } },
+      { name: "Mesure réelle ", type: "line", step: "middle", data: realWin, symbol: "rect", symbolSize: 5, lineStyle: { color: "#111827", width: 3 }, itemStyle: { color: "#111827" } },
+      { name: "Hors prévision", type: "scatter", data: out, symbol: "diamond", symbolSize: 12, itemStyle: { color: "#d32f2f", borderColor: "#111", borderWidth: 1 }, z: 5, tooltip: { show: false } },
+    ],
+  }, true);
+}
+
+function gauge(rank) { return `<span class="inline-flex gap-[2px] align-middle">${[0, 1, 2].map(i => `<span class="inline-block w-3 h-3 border border-[#111] ${i <= rank ? "bg-[#3f444a]" : "bg-white"}"></span>`).join("")}</span>`; }
+
+function renderRx(a) {
+  if (!a) return `<p class="text-sm">Pas d'alarme, donc pas d'action proposée.</p>`;
+  const list = a.proposals.map(id => S.proposals.find(p => p.id === id)).filter(Boolean)
+    .sort((x, y) => (x.status === "blocked_by_critic") - (y.status === "blocked_by_critic"));
+  if (!list.length) return `<p class="text-sm">Aucune action proposée pour cette alarme.</p>` + (S.source === "upstream"
+    ? `<p class="text-xs text-[#4b5157] mt-1">Les prescriptions Mistral de l'upstream arrivent dans la table prescriptions, vide pour l'instant. Pour voir le parcours complet, choisissez la source « fixtures locales » en haut.</p>` : "");
+  const card = (p, main) => {
+    const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval", blocked = p.status === "blocked_by_critic";
+    const senior = cr.verdict === "needs_senior";
+    let sp = null; try { sp = p.setpoint ? JSON.parse(p.setpoint) : null; } catch (e) {}
+    const risks = (cr.reasons || []).filter(r => /^(block|needs_senior):/.test(r))
+      .map(r => esc(r.replace(/^block:/, "Bloquant :").replace(/^needs_senior:/, "Senior requis :")));
+    const rank = { Haute: 2, Moyenne: 1, Basse: 0 }[c.global];
+    const parts = Object.entries(c.parts).map(([k, v]) => `<div class="flex gap-2 text-xs items-start"><span class="w-14 shrink-0">${k === "modele" ? "modèle" : k}</span>
+      <span class="shrink-0">${gauge(v.rank)}</span><span class="w-16 shrink-0 font-semibold">${v.level}</span><span class="text-[#4b5157]">${esc(v.why)}</span></div>`).join("");
+    return `<article class="border-2 ${blocked ? "border-dashed border-[#8b9096] bg-[#e4e5e7]" : "border-[#3f444a] bg-white"} p-4">
+      <div class="flex flex-wrap items-start gap-3"><span class="shrink-0 w-11 h-11 grid place-items-center border-2 border-[#111] ${blocked ? "bg-[#c9ccd0]" : "bg-[#eceef0]"}">${ACT_ICON(p.action_type)}</span><div class="font-bold ${main ? "text-xl" : "text-base"} leading-snug self-center">${blocked ? "⛔ " : ""}${esc(ACTIONS[p.action_type] || p.action_type)}</div>
+        <span class="ml-auto font-mono text-[11px] font-bold border-2 border-[#3f444a] px-1.5 py-0.5 ${blocked ? "bg-[#3f444a] text-white" : ""}">${STATUS[p.status] || esc(p.status)}</span></div>
+      <div class="flex flex-wrap items-center gap-3 mt-2 text-sm">
+        ${sp && sp.value != null ? `<span class="inline-flex items-center gap-2 border-2 border-[#111] bg-[#f5f6f7] px-2 py-1"><span class="ttl text-xs">Consigne</span><span class="font-mono font-bold">${fmt(sp.current ?? "?")} → ${fmt(sp.value, sp.unit || "")}</span></span>` : ""}
+        <span class="inline-flex items-center gap-2 border-2 border-[#3f444a] px-2 py-1">Confiance ${gauge(rank)} <b>${c.global}</b></span>
+        <span class="inline-flex items-center gap-1 border-2 border-[#3f444a] px-2 py-1">${p.rollback ? ICON.undo + " réversible" : ICON.warn + " sans retour arrière"}</span>
+        ${risks.length ? `<span class="inline-flex items-center gap-1 border-2 border-[#3f444a] px-2 py-1">${ICON.warn} ${risks.length} point(s) du critique</span>` : `<span class="inline-flex items-center gap-1 border-2 border-[#3f444a] px-2 py-1">${ICON.ok.replace("w-5 h-5", "w-4 h-4")} critique OK</span>`}</div>
+      ${blocked ? `<p class="text-sm mt-2">${risks.join("<br>")}</p>` : ""}
+      <details class="mt-2"><summary class="cursor-pointer list-none text-sm underline min-h-[36px] flex items-center">Pourquoi, risques, retour arrière ▾</summary>
+        <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm mt-2">
+          <dt class="font-semibold">Pourquoi</dt><dd>${esc(p.rationale)}</dd>
+          <dt class="font-semibold">Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
+          <dt class="font-semibold">Risques</dt><dd>${risks.length ? risks.join("<br>") : "Le critique n'a rien relevé."}</dd>
+          <dt class="font-semibold">Retour arrière</dt><dd>${esc(p.rollback) || "<b>AUCUN</b>"}</dd>
+          <dt class="font-semibold">Confiance</dt><dd class="space-y-1.5">${parts}</dd>
+        </dl>
+        <div class="text-xs font-mono text-[#6b7177] mt-2">${p.trace_url ? `<a class="underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">trace Langfuse ↗</a>` : p.trace_id ? `trace ${esc(p.trace_id.slice(0, 8))}…` : ""}</div>
+      </details>
+      <div class="flex flex-wrap items-center gap-3 mt-3">
+        ${p.readonly ? `<span class="text-xs">Décision non branchée : pas encore de journal d'approbation dans ClickHouse (droit d'écriture à décider).</span>` : pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="pxbtn px-5 bg-[#2b2f33] text-white font-semibold inline-flex items-center gap-2">${ICON.ok}${senior ? "Approuver (senior)" : "Approuver"}</button>
+          <button data-act="escalate" data-id="${p.id}" class="pxbtn px-5 bg-[#eceef0] font-semibold inline-flex items-center gap-2">${ICON.up}Escalader</button>
+          <button data-act="reject" data-id="${p.id}" class="pxbtn px-5 bg-white font-semibold inline-flex items-center gap-2">${ICON.no}Rejeter</button>`
+          : `<span class="text-xs">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvée" : ""}</span>`}
+      </div></article>`; };
+  const order = { pending_approval: 0, approved_simulated: 1, rejected: 2, blocked_by_critic: 3 };
+  list.sort((x, y) => (order[x.status] ?? 9) - (order[y.status] ?? 9) || ({ Haute: 0, Moyenne: 1, Basse: 2 }[x.confidence.global] - { Haute: 0, Moyenne: 1, Basse: 2 }[y.confidence.global]));
+  const [first, ...rest] = list;
+  return card(first, true) + (rest.length ? `<details><summary class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center">Autres options (${rest.length}) ▾</summary><div class="space-y-3 mt-2">${rest.map(p => card(p, false)).join("")}</div></details>` : "");
+}
+
+/* Pixel-art synoptic: 80 x 44 grid, 4 px per pixel. Grey process, colour only for alarms. */
+function renderDam() {
+  const P = 4, R = [];
+  const px = (x, y, w, h, c) => R.push(`<rect x="${x * P}" y="${y * P}" width="${w * P}" height="${h * P}" fill="${c}"/>`);
+  const by = Object.fromEntries(S.sensors.map(s => [s.tag, s]));
+  // sky + mountains
+  px(0, 0, 80, 44, "#c9ccd0");
+  for (let x = 0; x < 80; x++) { const hgt = 4 + Math.round(3 * Math.abs(Math.sin(x / 7)) + (x % 11 === 0 ? 1 : 0)); px(x, 16 - hgt, 1, hgt, "#b5b9be"); }
+  // ground
+  px(0, 38, 80, 6, "#8b9096"); for (let x = 0; x < 80; x += 2) px(x + ((x / 2) % 2), 39 + (x % 3), 1, 1, "#7a7f85");
+  // reservoir
+  px(0, 16, 34, 22, "#a7b3bf"); px(0, 16, 34, 1, "#c3ccd5");
+  for (let y = 18; y < 38; y += 2) for (let x = (y / 2) % 3; x < 34; x += 5) px(x, y, 2, 1, "#9aa7b4");
+  // dam wall (gravity, stepped)
+  for (let y = 9; y < 38; y++) { const w = 4 + Math.floor((y - 9) * 0.45); px(34, y, w, 1, "#73787e"); px(34 + w - 1, y, 1, 1, "#575c62"); }
+  px(33, 8, 7, 1, "#3f444a"); px(34, 7, 1, 1, "#3f444a"); px(38, 7, 1, 1, "#3f444a");
+  // gate 1 (opening shown by the gap)
+  const g = S.sensors[1] || S.sensors[0], gap = Math.max(1, Math.min(5, Math.round(Math.abs(g.latest) / 15)));
+  px(35, 30, 3, 5, "#2b2f33"); px(35, 35 - gap, 3, gap, "#a7b3bf");
+  // penstock + powerhouse
+  for (let i = 0; i < 16; i++) px(40 + i, 33 + Math.floor(i / 5), 2, 2, "#3f444a");
+  px(55, 29, 12, 9, "#d9dbde"); px(54, 28, 14, 1, "#3f444a"); px(55, 29, 1, 9, "#3f444a"); px(66, 29, 1, 9, "#3f444a");
+  px(59, 32, 4, 4, "#575c62"); px(60, 33, 2, 2, "#d9dbde");
+  // river downstream
+  px(52, 38, 28, 2, "#a7b3bf"); for (let x = 54; x < 80; x += 4) px(x, 38, 2, 1, "#c3ccd5");
+  // sensor tags + alarm markers
+  const alertBy = Object.fromEntries(S.alerts.map(a => [a.tag, a]));
+  const selTag = S.alerts.find(a => a.id === sel)?.tag;
+  const pin = (tag, x, y, lx, ly) => {
+    const a = alertBy[tag], on = tag === selTag;
+    px(x, y, 2, 2, "#111"); px(x + 0.5, y + 0.5, 1, 1, "#fff");
+    const lines = `<line x1="${(x + 1) * P}" y1="${(y + 1) * P}" x2="${lx * P + 30}" y2="${ly * P + 22}" stroke="#111" stroke-width="1"/>`;
+    const box = `<g data-tag="${tag}" style="cursor:pointer">${lines}
+      <rect x="${lx * P}" y="${ly * P}" width="68" height="22" fill="#f5f6f7" stroke="#111" stroke-width="${on ? 3 : 1.5}"/>
+      <text x="${lx * P + 4}" y="${ly * P + 9}" font-size="7" font-family="Silkscreen, JetBrains Mono" fill="#111">${esc(tag).slice(0, 11)}</text>
+      <text x="${lx * P + 4}" y="${ly * P + 18}" font-size="7.5" font-family="JetBrains Mono" font-weight="700" fill="#111">${fmt(by[tag].latest, by[tag].unit)}</text>
+      ${a ? `<g transform="translate(${lx * P + 56},${ly * P - 6})" class="${ACK.has(a.id) ? "" : "blink"}">${a.severity === "critique"
+        ? `<path d="M6 0 L12 6 L6 12 L0 6 Z" fill="#d32f2f" stroke="#111"/><text x="6" y="9" font-size="7" text-anchor="middle" fill="#fff" font-family="JetBrains Mono" font-weight="700">1</text>`
+        : `<path d="M6 0 L12 12 L0 12 Z" fill="#f2b705" stroke="#111"/><text x="6" y="11" font-size="7" text-anchor="middle" fill="#111" font-family="JetBrains Mono" font-weight="700">2</text>`}</g>` : ""}
+      <rect x="${x * P - 4}" y="${y * P - 4}" width="16" height="16" fill="transparent"/></g>`;
+    return box;
+  };
+  $("dam").innerHTML = R.join("") +
+    `<text x="6" y="146" font-size="7" font-family="Silkscreen, monospace" fill="#3f444a">RÉSERVOIR</text>
+     <text x="226" y="110" font-size="7" font-family="Silkscreen, monospace" fill="#3f444a">CENTRALE</text>
+     <text x="272" y="170" font-size="7" font-family="Silkscreen, monospace" fill="#3f444a">AVAL</text>` +
+    [[14, 16, 2, 2], [36, 29, 46, 3], [70, 38, 61, 18]].map((c, i) => S.sensors[i] ? pin(S.sensors[i].tag, ...c) : "").join("");
+}
+
+/* Moving analog indicators: where the measurement sits against the forecast (normal) range. */
+function renderFaceplates() {
+  const alertBy = Object.fromEntries(S.alerts.map(a => [a.tag, a]));
+  $("faceplates").innerHTML = S.sensors.map(s => {
+    const i = s.observed.length - 1, lo = s.q10[i], hi = s.q90[i], v = s.observed[i];
+    let mn = Math.min(lo, v), mx = Math.max(hi, v); const pad = (mx - mn) * 0.15 || 1; mn -= pad; mx += pad;
+    const pos = x => ((x - mn) / (mx - mn) * 100).toFixed(1);
+    const a = alertBy[s.tag];
+    return `<button data-tag="${s.tag}" class="w-full text-left border-2 ${a && a.id === sel ? "border-[#111] bg-white" : "border-[#8b9096] bg-[#f5f6f7]"} p-2 min-h-[48px]">
+      <div class="flex items-center gap-2 text-xs"><span class="font-mono font-bold">${s.tag}</span><span>${esc(s.label)}</span>
+        <span class="ml-auto font-mono font-bold text-sm">${fmt(v, s.unit)}</span>${a ? alarmIcon(a.severity, 16, !ACK.has(a.id)) : `<span class="inline-block w-4"></span>`}</div>
+      <div class="relative h-4 mt-1.5 bg-[#d3d6d9] border border-[#3f444a]">
+        <div class="absolute inset-y-0 bg-[#8aa1b4]" style="left:${pos(lo)}%;width:${Math.max(1, pos(hi) - pos(lo))}%"></div>
+        <div class="absolute -top-[3px] w-0 h-0 border-x-[5px] border-x-transparent border-t-[8px] border-t-[#111]" style="left:calc(${pos(v)}% - 5px)"></div>
+      </div>
+      <div class="flex justify-between text-[10px] font-mono text-[#4b5157] mt-0.5"><span>prévu ${fmt(lo)}…${fmt(hi, s.unit)}</span><span>${s.flatline ? "FIGÉ" : s.state === "normal" ? "dans la prévision" : "HORS PRÉVISION"}</span></div>
+    </button>`; }).join("");
+}
+
+function renderHyps() {
+  const a = S.alerts.find(x => x.id === sel);
+  const hs = a ? a.hypotheses.map(i => S.hypotheses[i]) : S.hypotheses;
+  $("hypsSummary").textContent = `Pourquoi cette alarme : ${hs.filter(h => h.status === "validée").length} confirmée(s), ${hs.filter(h => h.status === "non concluante").length} à vérifier ▾`;
+  $("hyps").innerHTML = hs.map(h => `<div class="border-2 ${h.status === "écartée" ? "border-[#b5b9be] text-[#6b7177]" : "border-[#3f444a] bg-white"} p-2.5">
+    <div class="flex items-center gap-2"><span class="shrink-0 w-7 h-7 grid place-items-center border-2 border-[#111] font-mono font-bold ${h.status === "validée" ? "bg-[#111] text-white" : h.status === "écartée" ? "bg-white text-[#8b9096]" : "bg-[#f2b705]"}">${h.status === "validée" ? "✔" : h.status === "écartée" ? "✘" : "?"}</span>
+    <div class="text-sm font-semibold leading-snug">${esc(h.title)}</div></div>
+    <div class="text-xs mt-1">${esc(h.evidence)}</div>
+    <div class="mt-1">${h.sensors.map(t => `<button data-tag="${t}" class="font-mono text-[10px] px-1.5 py-0.5 mr-1 border border-[#3f444a] bg-[#eceef0] hover:bg-white">${t}</button>`).join("")}</div></div>`).join("");
+}
+
+function selectTag(tag) { const a = S.alerts.find(x => x.tag === tag); if (a) { sel = a.id; view = "detail"; render(); } else toast(`${tag} : pas d'alarme, mesure dans la prévision.`); }
+
+async function act(kind, id, senior) {
+  const p = S.proposals.find(x => x.id === id);
+  if (OFFLINE) {
+    if (kind === "escalate") return toast("Escaladée vers l'astreinte senior. L'action reste en attente.");
+    p.status = kind === "approve" ? "approved_simulated" : "rejected"; p.decided_by = senior ? "opérateur senior" : "opérateur terrain";
+    toast(kind === "approve" ? "Approuvée. En production : score human_approval sur la trace Langfuse, puis exécution." : "Rejetée et enregistrée."); return render();
+  }
+  if (kind === "escalate") {
+    await fetch(`/api/approvals/${id}/escalate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviewer: "operateur-terrain", note: "escalade vers l'astreinte senior" }) });
+    return toast("Escaladée vers l'astreinte senior (enregistré sur la trace Langfuse).");
+  }
+  const r = await fetch(`/api/approvals/${id}/decide`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ approve: kind === "approve", senior, reviewer: senior ? "operateur-senior" : "operateur-terrain" }) });
+  if (!r.ok) toast((await r.json()).detail); else toast(kind === "approve" ? "Approuvée (exécution simulée)." : "Rejetée.");
+  load();
+}
+
+async function runDemo() {
+  ACK.clear();
+  if (OFFLINE) { S = null; await load(); return toast("Instantané réinitialisé."); }
+  toast("Démo lancée : historique, attaque injectée, agents Mistral puis critique. Compter 1 à 3 minutes.");
+  const r = await fetch("/api/operator/demo", { method: "POST" });
+  if (!r.ok) toast("Démo en échec : " + (await r.text()).slice(0, 160));
+  load();
+}
+window.runDemo = runDemo;
+$("srcSel").addEventListener("change", () => { sel = null; view = "overview"; load(); });
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-alert],[data-tag],[data-act],[data-ack],[data-back]"); if (!b) return;
+  if (b.dataset.ack) { ACK.add(b.dataset.ack); toast("Alarme acquittée : elle reste active tant que la mesure est hors prévision."); render(); }
+  else if (b.dataset.back) { view = "overview"; sel = null; render(); }
+  else if (b.dataset.alert) { sel = b.dataset.alert; view = "detail"; render(); window.scrollTo({ top: 0 }); }
+  else if (b.dataset.act) act(b.dataset.act, b.dataset.id, b.dataset.senior === "true");
+  else if (b.dataset.tag) selectTag(b.dataset.tag);
+});
+const ro = new ResizeObserver(() => chart && chart.resize()); ro.observe($("chart"));
+document.addEventListener("toggle", () => chart && chart.resize(), true);
+load();
+}
+</script>
+</body>
+</html>
