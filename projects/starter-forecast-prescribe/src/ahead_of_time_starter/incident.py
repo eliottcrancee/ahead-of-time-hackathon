@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -108,6 +109,88 @@ def inject_incident(repo: ClickHouseRepo, hours: int = WINDOW) -> dict[str, Any]
         )
     n = repo.insert_metrics_df(_rows(pts))
     return {"inserted": n, "from": str(t0 + timedelta(hours=1)), "hours": hours}
+
+
+# ---------------------------------------------------------------- hybrid: real HAI 23.05 window, local app tables
+
+# HAI 23.05 sensors standing in for the 3 dam series. The 22:47 attack of test1 drives the
+# pressure-control valve PCV01 open without command (27% -> 42%): our "gate 1 uncommanded opening".
+HAI_SENSORS = {
+    "dam-level-m": "P1_LIT01",  # tank level
+    "dam-gate1-opening-pct": "P1_PCV01Z",  # valve position %
+    "dam-outflow-m3s": "P1_FT03",  # flow
+}
+HAI_DEFAULT_SPLIT = "test1"
+HAI_DEFAULT_END = "2022-08-12 22:48:20"  # attack starts 22:47:01: last WINDOW=8 buckets (80 s) = attack, history before is clean
+HAI_BUCKET_S = 10
+
+
+def import_hai(
+    repo: ClickHouseRepo,
+    settings: Settings | None = None,
+    *,
+    split: str = HAI_DEFAULT_SPLIT,
+    end: str = HAI_DEFAULT_END,
+    points: int = 336,
+) -> dict[str, Any]:
+    """Read a HAI window from ClickHouse Cloud as agent_ro (SELECT only), write it into the LOCAL chDB.
+
+    Nothing is ever written to the shared cloud database: runbook, prescriptions and metrics_ts live locally.
+    """
+    import clickhouse_connect
+
+    settings = settings or get_settings()
+    if repo.mode == "cloud":
+        raise RuntimeError("dam-import-hai writes locally only: set CLICKHOUSE_MODE=chdb")
+    if not (settings.clickhouse_host and settings.agent_clickhouse_user):
+        raise RuntimeError("Need CLICKHOUSE_HOST and AGENT_CLICKHOUSE_USER/PASSWORD to read HAI from the cloud")
+    if not re.fullmatch(r"[a-z0-9]+", split) or not re.fullmatch(r"[0-9: -]+", end):
+        raise ValueError("bad split or end")
+    cols = ", ".join(f"avg({c}) AS `{sid}`" for sid, c in HAI_SENSORS.items())
+    client = clickhouse_connect.get_client(
+        host=settings.clickhouse_host,
+        port=settings.clickhouse_port,
+        username=settings.agent_clickhouse_user,
+        password=settings.agent_clickhouse_password,
+        database="default",
+        secure=settings.clickhouse_secure,
+    )
+    try:
+        df = client.query_df(
+            f"""
+            SELECT toStartOfInterval(ts, INTERVAL {HAI_BUCKET_S} SECOND) AS t, {cols}, max(label) AS attack
+            FROM default.hai_23_05
+            WHERE split = '{split}'
+              AND ts >= toDateTime('{end}', 'UTC') - INTERVAL {int(points) * HAI_BUCKET_S} SECOND
+              AND ts < toDateTime('{end}', 'UTC')
+            GROUP BY t ORDER BY t
+            """
+        )
+    finally:
+        client.close()
+    if df.empty:
+        raise ValueError(f"No HAI rows for split={split} before {end}")
+
+    repo.ensure_schema()
+    ids = ", ".join(f"'{s}'" for s in DAM_SERIES)
+    repo.execute(f"DELETE FROM metrics_ts WHERE series_id IN ({ids})")
+    pts = [
+        (pd.Timestamp(r["t"]).to_pydatetime().replace(tzinfo=timezone.utc), {sid: float(r[sid]) for sid in HAI_SENSORS})
+        for _, r in df.iterrows()
+    ]
+    repo.seed_runbook()
+    inserted = repo.insert_metrics_df(_rows(pts))
+    attack = df[df["attack"] > 0]
+    return {
+        "source": f"default.hai_23_05 split={split} as {settings.agent_clickhouse_user}",
+        "points_per_series": len(df),
+        "inserted": inserted,
+        "from": str(df["t"].iloc[0]),
+        "to": str(df["t"].iloc[-1]),
+        "attack_buckets": len(attack),
+        "attack_from": str(attack["t"].iloc[0]) if len(attack) else None,
+        "last_window_attack_buckets": int((df["attack"].tail(WINDOW) > 0).sum()),
+    }
 
 
 # ---------------------------------------------------------------- agents
@@ -233,8 +316,8 @@ class DamIncidentPipeline:
         out = {
             "source": "offline_fallback",
             "situation_summary": (
-                f"Level sensor flat at {level} m for {WINDOW}h; gate 1 at {gate_now}% vs forecast q90 "
-                f"{f['dam-gate1-opening-pct']['q90_last']}%."
+                (f"Level sensor flat at {level} for {WINDOW} points; " if s["dam-level-m"]["flatline"] else "")
+                + f"gate 1 at {gate_now}% vs forecast q90 {f['dam-gate1-opening-pct']['q90_last']}%."
             ),
             "prescriptions": [
                 {

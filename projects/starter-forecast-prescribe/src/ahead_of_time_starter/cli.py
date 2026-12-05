@@ -49,6 +49,10 @@ def main() -> None:
     p_dec.add_argument("--senior", action="store_true", help="Approver is a senior operator")
 
     sub.add_parser("dam-seed", help="[move 4] Seed normal dam history + runbook table")
+    p_hai = sub.add_parser("dam-import-hai", help="[hybrid] Read a real HAI attack window from the cloud as agent_ro into local chDB")
+    p_hai.add_argument("--split", default="test1")
+    p_hai.add_argument("--end", default="2022-08-12 22:48:20", help="UTC end of the window (only the last 8 points are the attack)")
+    p_hai.add_argument("--points", type=int, default=336, help="10-second buckets per series")
     p_inj = sub.add_parser("dam-inject", help="[move 4] Append an attack: frozen level sensor + uncommanded gate")
     p_inj.add_argument("--hours", type=int, default=8)
     p_dam = sub.add_parser("dam-run", help="[move 4] Read-only agents -> drafter -> critic -> HITL queue")
@@ -104,6 +108,10 @@ def main() -> None:
             from ahead_of_time_starter.incident import seed_dam
 
             console.print({"inserted": seed_dam(repo)})
+        elif args.cmd == "dam-import-hai":
+            from ahead_of_time_starter.incident import import_hai
+
+            console.print(import_hai(repo, split=args.split, end=args.end, points=args.points))
         elif args.cmd == "dam-inject":
             from ahead_of_time_starter.incident import inject_incident
 
