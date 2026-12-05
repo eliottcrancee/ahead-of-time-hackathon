@@ -50,6 +50,10 @@ class DecisionRequest(BaseModel):
     note: str = ""
 
 
+class SqlQueryRequest(BaseModel):
+    sql: str = "SELECT * FROM metrics_ts ORDER BY ts DESC LIMIT 50"
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     s = get_settings()
@@ -348,6 +352,127 @@ def poc_langfuse() -> dict[str, Any]:
     }
 
 
+@app.get("/api/db/overview")
+def db_overview() -> dict[str, Any]:
+    repo = ClickHouseRepo()
+    try:
+        tables_df = repo.query_df("SHOW TABLES")
+        tables = tables_df["name"].tolist() if not tables_df.empty and "name" in tables_df.columns else []
+        counts: dict[str, int] = {}
+        for tbl in tables:
+            c_df = repo.query_df(f"SELECT count() AS n FROM `{tbl}`")
+            counts[tbl] = int(c_df.iloc[0]["n"]) if not c_df.empty else 0
+        return {"mode": repo.mode, "host": repo.settings.clickhouse_host, "tables": counts}
+    finally:
+        repo.close()
+
+
+@app.post("/api/db/query")
+def db_query(req: SqlQueryRequest) -> dict[str, Any]:
+    import time
+
+    sql = req.sql.strip().rstrip(";")
+    upper = sql.upper()
+    if not (upper.startswith("SELECT") or upper.startswith("SHOW") or upper.startswith("DESCRIBE") or upper.startswith("WITH")):
+        raise HTTPException(status_code=400, detail="Lecture seule ici : utilise SELECT, SHOW, DESCRIBE ou WITH.")
+    repo = ClickHouseRepo()
+    try:
+        t0 = time.perf_counter()
+        df = repo.query_df(sql)
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        rows = df.head(200).astype(object).where(df.notna(), None).to_dict(orient="records") if not df.empty else []
+        return {"elapsed_ms": ms, "columns": list(df.columns), "row_count": len(df), "rows": rows}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        repo.close()
+
+
+@app.get("/db", response_class=HTMLResponse)
+def db_viewer() -> str:
+    return """<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>ClickHouse DB Viewer</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background:#0b0f17; color:#e6edf3; margin:0; padding:24px; }
+    .wrap { max-width:1200px; margin:0 auto; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+    h1 { margin:0; font-size:20px; }
+    .sub { color:#8b949e; font-size:13px; }
+    .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+    button { background:#1c2331; color:#e6edf3; border:1px solid #30363d; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:13px; font-weight:600; }
+    button.primary { background:#238636; border-color:#2ea043; }
+    textarea { width:100%; height:78px; background:#090d14; color:#e6edf3; border:1px solid #30363d; border-radius:8px; padding:10px; font-family: ui-monospace, monospace; font-size:13px; box-sizing:border-box; }
+    .meta { color:#8b949e; font-size:12px; margin:8px 0; }
+    .tbl-wrap { overflow:auto; border:1px solid #263042; border-radius:10px; background:#131924; max-height:62vh; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #263042; white-space:nowrap; }
+    th { background:#182030; position:sticky; top:0; color:#93c5fd; }
+    a { color:#58a6ff; text-decoration:none; font-size:13px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>ClickHouse DB Viewer</h1>
+      <div id="info" class="sub">Connexion en cours...</div>
+    </div>
+    <a href="/">← Retour POC simple</a>
+  </div>
+  <div id="tables" class="tabs"></div>
+  <textarea id="sql">SELECT * FROM metrics_ts ORDER BY ts DESC LIMIT 50</textarea>
+  <div style="margin:8px 0;display:flex;gap:8px;align-items:center">
+    <button class="primary" onclick="runSql()">Run SQL (Cmd+Enter)</button>
+    <span id="status" class="meta"></span>
+  </div>
+  <div id="result" class="tbl-wrap"></div>
+</div>
+<script>
+async function loadOverview() {
+  const d = await (await fetch('/api/db/overview')).json();
+  document.getElementById('info').textContent = `Mode: ${d.mode} · Host: ${d.host || 'local chdb'}`;
+  const el = document.getElementById('tables');
+  const entries = Object.entries(d.tables || {});
+  if (!entries.length) { el.innerHTML = '<span class="sub">Aucune table</span>'; return; }
+  el.innerHTML = entries.map(([name, n]) =>
+    `<button onclick="selectTable('${name}')">${name} (${n} lignes)</button>`
+  ).join('');
+  selectTable(entries[0][0]);
+}
+function selectTable(name) {
+  document.getElementById('sql').value = `SELECT * FROM \\`${name}\\` LIMIT 50`;
+  runSql();
+}
+async function runSql() {
+  const sql = document.getElementById('sql').value;
+  document.getElementById('status').textContent = 'Exécution...';
+  const res = await fetch('/api/db/query', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sql})});
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById('status').textContent = 'Erreur: ' + data.detail;
+    document.getElementById('result').innerHTML = '';
+    return;
+  }
+  document.getElementById('status').textContent = `${data.row_count} lignes affichées (${data.elapsed_ms} ms)`;
+  if (!data.rows.length) {
+    document.getElementById('result').innerHTML = '<p style="padding:12px;color:#8b949e">0 ligne</p>';
+    return;
+  }
+  const cols = data.columns;
+  document.getElementById('result').innerHTML = `<table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>` +
+    data.rows.map(r => `<tr>${cols.map(c => `<td>${typeof r[c] === 'object' && r[c] !== null ? JSON.stringify(r[c]) : (r[c] ?? '')}</td>`).join('')}</tr>`).join('') +
+    `</tbody></table>`;
+}
+document.getElementById('sql').addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') runSql(); });
+loadOverview();
+</script>
+</body>
+</html>"""
+
+
 @app.get("/", response_class=HTMLResponse)
 def simple_poc() -> str:
     return """<!doctype html>
@@ -379,7 +504,10 @@ def simple_poc() -> str:
       <h1>POC Simple : ce que fait chaque brique exactement</h1>
       <div class="sub">Clique sur chaque bouton pour voir l'entrée, l'appel Python exact et la sortie réelle</div>
     </div>
-    <a href="/cockpit">Ouvrir le cockpit multi-agent complet →</a>
+    <div style="display:flex;gap:14px">
+      <a href="/db">Voir la DB ClickHouse →</a>
+      <a href="/cockpit">Cockpit complet →</a>
+    </div>
   </div>
 
   <div class="card">

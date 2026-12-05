@@ -2,7 +2,7 @@ import numpy as np
 from timestral import TimestralForecaster
 
 forecaster = TimestralForecaster.from_pretrained(
-    "mistralai/Timestral-28M", device="cpu"
+    "mistralai/Timestral-209M", device="cpu"
 )
 
 T, H = 168, 24  # 7 jours d'historique horaire -> horizon 24h
@@ -33,3 +33,6 @@ out = forecaster.forecast(
 q10 = out.quantile(0.1)[0, 0].numpy()
 q50 = out.median[0, 0].numpy()
 q90 = out.quantile(0.9)[0, 0].numpy()
+
+print(q10)
+print(q50)

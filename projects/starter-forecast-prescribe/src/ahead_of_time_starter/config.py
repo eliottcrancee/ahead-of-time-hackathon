@@ -9,7 +9,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+_SUBPROJECT_ENV = Path(__file__).resolve().parents[2] / ".env"
+_ORCHESTRATOR_ENV = Path(__file__).resolve().parents[4] / ".env"
+load_dotenv(_SUBPROJECT_ENV)
+load_dotenv(_ORCHESTRATOR_ENV)
 
 
 @dataclass(frozen=True)

@@ -129,8 +129,10 @@ class ClickHouseRepo:
             return 0
         self.ensure_schema()
         if self.mode == "cloud":
-            self._get_cloud().insert_df("metrics_ts", df)
-            return len(df)
+            df_cloud = df.copy()
+            df_cloud["ts"] = pd.to_datetime(df_cloud["ts"], utc=True)
+            self._get_cloud().insert_df("metrics_ts", df_cloud)
+            return len(df_cloud)
 
         values_sql = ", ".join(
             f"({_sql_str(row['series_id'])}, parseDateTimeBestEffort({_sql_str(str(row['ts']))}, 'UTC'), "

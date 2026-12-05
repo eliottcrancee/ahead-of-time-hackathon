@@ -2,6 +2,8 @@
 .env
 .env.local
 PROFILE.md
+.DS_Store
+**/.DS_Store
 
 # Python / uv across sub-projects
 **/.venv/
