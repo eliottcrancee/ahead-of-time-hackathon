@@ -253,6 +253,8 @@ def benchmark_model(
         ("Q_ex99_1c_2.5_20s", ">=1 capteur > [q01,q99] + 2.5σ (20s)", apply_persistence((excess_q99 > 2.5).sum(axis=0) >= 1, 2)),
         ("Q_ex99_1c_2.0_20s", ">=1 capteur > [q01,q99] + 2.0σ (20s)", apply_persistence((excess_q99 > 2.0).sum(axis=0) >= 1, 2)),
         ("Q_ex99_1c_1.5_20s", ">=1 capteur > [q01,q99] + 1.5σ (20s)", apply_persistence((excess_q99 > 1.5).sum(axis=0) >= 1, 2)),
+        ("Q_ex99_1c_1.0_20s", ">=1 capteur > [q01,q99] + 1.0σ (20s)", apply_persistence((excess_q99 > 1.0).sum(axis=0) >= 1, 2)),
+        ("Q_ex99_1c_0.6_20s", ">=1 capteur > [q01,q99] + 0.6σ (20s)", apply_persistence((excess_q99 > 0.6).sum(axis=0) >= 1, 2)),
         ("Q_band99_4c_20s", ">=4 capteurs hors [q01, q99] (20s)", apply_persistence(out_q99.sum(axis=0) >= 4, 2)),
         ("Q_band99_3c_20s", ">=3 capteurs hors [q01, q99] (20s)", apply_persistence(out_q99.sum(axis=0) >= 3, 2)),
     ]
@@ -290,9 +292,12 @@ def benchmark_model(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Compare Timestral-28M vs Timestral-209M on HAI 23.05 test1")
+    parser = argparse.ArgumentParser(description="Compare Timestral-28M vs Timestral-209M on HAI 23.05")
     parser.add_argument("--models", nargs="+", default=DEFAULT_MODELS, help="Timestral model IDs to benchmark")
+    parser.add_argument("--split", default="test1", choices=["test1", "test2"], help="Evaluation split (default: test1)")
     args = parser.parse_args()
+
+    out_path = RESULTS_PATH if args.split == "test1" else RESULTS_PATH.with_name(f"backtest_{args.split}_results.json")
 
     t0 = time.perf_counter()
     client = get_client()
@@ -316,7 +321,7 @@ def main() -> None:
                 max(label) AS attack,
                 COLUMNS('^(P[1-4]_|x100)') APPLY(avg)
             FROM hai_23_05
-            WHERE split = 'test1'
+            WHERE split = '{args.split}'
             GROUP BY bucket
             ORDER BY bucket
             """
@@ -367,7 +372,7 @@ def main() -> None:
     payload = {
         "config": {
             "calibration_split": "train1",
-            "evaluation_split": "test1",
+            "evaluation_split": args.split,
             "bucket_sec": BUCKET_SEC,
             "context_len": CONTEXT_LEN,
             "horizon_steps": HORIZON,
@@ -385,9 +390,9 @@ def main() -> None:
         "sensors": sensors,
     }
 
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(json.dumps(payload, indent=2))
-    print(f"\nSaved comparison JSON to: {RESULTS_PATH}")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2))
+    print(f"\nSaved comparison JSON to: {out_path}")
 
 
 if __name__ == "__main__":
