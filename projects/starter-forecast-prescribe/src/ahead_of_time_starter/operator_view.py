@@ -99,17 +99,18 @@ def _hypotheses(s: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         },
         {
             "title": "Vanne 1 bouge sans ordre de l'opérateur",
-            "status": "validée" if gate["state"] == "anomalie" else ("non concluante" if gate["state"] == "suspect" else "écartée"),
+            # Without the command log, a deviation cannot prove the movement was uncommanded.
+            "status": "non concluante" if gate["points_outside"] and gate["spread"] > 0 else "écartée",
             "evidence": (
                 f"{gate['points_outside']}/{WINDOW} points hors bande q10-q90, "
                 f"dernière valeur {gate['latest']} % pour une prévision max {gate['q90'][-1]:.1f} %. "
-                "Le journal des commandes n'est pas encore dans les données."
+                "Mouvement anormal, mais sans journal des commandes on ne peut pas prouver l'absence d'ordre."
             ),
             "sensors": ["ZT-G1"],
         },
         {
             "title": "Le débit confirme un mouvement physique réel",
-            "status": "validée" if flow["state"] == "anomalie" and gate["state"] == "anomalie" else "non concluante",
+            "status": "validée" if flow["state"] == "anomalie" and gate["state"] == "anomalie" and gate["spread"] > 0 else "non concluante",
             "evidence": f"Débit aval {flow['latest']} m³/s, {flow['points_outside']}/{WINDOW} points hors bande.",
             "sensors": ["FT-01", "ZT-G1"],
         },

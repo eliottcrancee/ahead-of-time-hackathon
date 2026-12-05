@@ -217,6 +217,7 @@ function renderRx() {
       <div class="tgt">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}</div>
       <dl>
         <dt>Pourquoi</dt><dd>${esc(p.rationale)}<br>${chips(p.sensors)}</dd>
+        ${setpointRow(p.setpoint)}
         <dt>Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
         <dt>Ce qui peut mal tourner</dt><dd>${risks}</dd>
         <dt>Retour arrière</dt><dd>${esc(p.rollback) || "<b style='color:#c42b1c'>aucun</b>"}</dd>
@@ -234,6 +235,13 @@ function renderRx() {
                     : `<div style="margin-top:6px;font-size:12px;color:#5d646d">Trace Langfuse : clés absentes en local</div>`}
     </div>`;
   }).join("");
+}
+
+function setpointRow(raw) {
+  if (!raw) return "";
+  let sp; try { sp = JSON.parse(raw); } catch { return ""; }
+  if (!sp || sp.value == null) return "";
+  return `<dt>Consigne</dt><dd><b>${esc(sp.kind)} : ${esc(sp.current ?? "?")} → ${esc(sp.value)} ${esc(sp.unit ?? "")}</b></dd>`;
 }
 
 function select(tag) { selected = tag; renderSynoptic(); renderChart(); }
