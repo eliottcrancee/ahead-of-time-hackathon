@@ -59,7 +59,7 @@ def test_clickhouse_seed_and_hitl_queue(tmp_path: Path) -> None:
         repo.save_prescription(rec)
         agent = ForecastPrescribeAgent(repo=repo, settings=_temp_settings(tmp_path))
         decided = agent.decide(prescription_id="rx-test001", approve=True, reviewer="eliott")
-        assert decided["status"] == "executed"
+        assert decided["status"] == "approved_simulated"
         assert decided["decided_by"] == "eliott"
     finally:
         repo.close()

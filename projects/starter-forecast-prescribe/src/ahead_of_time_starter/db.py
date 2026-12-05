@@ -106,6 +106,23 @@ class ClickHouseRepo:
             ORDER BY id
             """
         )
+        # Demo move 4: link each prescription to its Langfuse trace + critic verdict.
+        for col, typ in _EXTRA_RX_COLUMNS.items():
+            self.execute(f"ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS {col} {typ}")
+        self.execute(
+            """
+            CREATE TABLE IF NOT EXISTS runbook (
+                runbook_id String,
+                incident String,
+                title String,
+                action_type String,
+                irreversible UInt8,
+                max_risk String,
+                setpoint_kind String
+            ) ENGINE = MergeTree()
+            ORDER BY (runbook_id, action_type)
+            """
+        )
 
     def insert_metrics_df(self, df: pd.DataFrame) -> int:
         if df.empty:
@@ -221,7 +238,8 @@ class ClickHouseRepo:
             INSERT INTO prescriptions (
                 id, version, created_at, series_id, action_type, target,
                 rationale, expected_impact, risk_level, status,
-                decided_by, decided_at, decision_note
+                decided_by, decided_at, decision_note,
+                langfuse_trace_id, critic_observation_id, critic_verdict, critic_report
             ) VALUES (
                 {_sql_str(record['id'])},
                 {version},
@@ -235,7 +253,11 @@ class ClickHouseRepo:
                 {_sql_str(record['status'])},
                 {_sql_str(record.get('decided_by', ''))},
                 {decided_at_sql},
-                {_sql_str(record.get('decision_note', ''))}
+                {_sql_str(record.get('decision_note', ''))},
+                {_sql_str(record.get('langfuse_trace_id', ''))},
+                {_sql_str(record.get('critic_observation_id', ''))},
+                {_sql_str(record.get('critic_verdict', ''))},
+                {_sql_str(record.get('critic_report', ''))}
             )
             """
         )
@@ -245,7 +267,8 @@ class ClickHouseRepo:
         df = self.query_df(
             f"""
             SELECT id, created_at, series_id, action_type, target, rationale,
-                   expected_impact, risk_level, status, decided_by, decided_at, decision_note
+                   expected_impact, risk_level, status, decided_by, decided_at, decision_note,
+                   langfuse_trace_id, critic_observation_id, critic_verdict, critic_report
             FROM prescriptions FINAL
             WHERE id = {_sql_str(prescription_id)}
             LIMIT 1
@@ -267,7 +290,8 @@ class ClickHouseRepo:
         df = self.query_df(
             f"""
             SELECT id, created_at, series_id, action_type, target, rationale,
-                   expected_impact, risk_level, status, decided_by, decided_at, decision_note
+                   expected_impact, risk_level, status, decided_by, decided_at, decision_note,
+                   langfuse_trace_id, critic_observation_id, critic_verdict, critic_report
             FROM prescriptions FINAL
             {where}
             ORDER BY created_at DESC
@@ -284,6 +308,32 @@ class ClickHouseRepo:
                 else:
                     rec[k] = None
         return records
+
+
+    def seed_runbook(self) -> int:
+        from ahead_of_time_starter.runbook import runbook_rows
+
+        self.ensure_schema()
+        self.execute("TRUNCATE TABLE IF EXISTS runbook")
+        rows = runbook_rows()
+        values = ", ".join(
+            "(" + ", ".join(_sql_str(r[k]) if isinstance(r[k], str) else str(r[k]) for k in
+                            ("runbook_id", "incident", "title", "action_type", "irreversible", "max_risk", "setpoint_kind")) + ")"
+            for r in rows
+        )
+        self.execute(
+            "INSERT INTO runbook (runbook_id, incident, title, action_type, irreversible, max_risk, setpoint_kind) VALUES "
+            + values
+        )
+        return len(rows)
+
+
+_EXTRA_RX_COLUMNS = {
+    "langfuse_trace_id": "String DEFAULT ''",
+    "critic_observation_id": "String DEFAULT ''",
+    "critic_verdict": "String DEFAULT ''",
+    "critic_report": "String DEFAULT ''",
+}
 
 
 def _sql_str(val: str) -> str:

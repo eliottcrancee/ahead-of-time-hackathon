@@ -29,6 +29,9 @@ class Settings:
     langfuse_public_key: str
     langfuse_secret_key: str
     langfuse_base_url: str
+    # Read-only ClickHouse identity used by every agent tool (cloud mode).
+    agent_clickhouse_user: str = ""
+    agent_clickhouse_password: str = ""
 
     @property
     def langfuse_enabled(self) -> bool:
@@ -53,4 +56,6 @@ def get_settings() -> Settings:
         langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY", ""),
         langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY", ""),
         langfuse_base_url=os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com"),
+        agent_clickhouse_user=os.getenv("AGENT_CLICKHOUSE_USER", ""),
+        agent_clickhouse_password=os.getenv("AGENT_CLICKHOUSE_PASSWORD", ""),
     )

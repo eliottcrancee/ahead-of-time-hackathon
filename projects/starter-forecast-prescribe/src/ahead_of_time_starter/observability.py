@@ -8,7 +8,15 @@ from langfuse import get_client, observe
 
 from ahead_of_time_starter.config import get_settings
 
-__all__ = ["observe", "record_generation", "record_span", "flush_traces", "langfuse_status"]
+__all__ = [
+    "observe",
+    "record_generation",
+    "record_span",
+    "flush_traces",
+    "langfuse_status",
+    "current_ids",
+    "post_score",
+]
 
 
 def langfuse_status() -> dict[str, Any]:
@@ -61,5 +69,43 @@ def flush_traces() -> None:
         return
     try:
         get_client().flush()
+    except Exception:
+        pass
+
+
+def current_ids() -> tuple[str, str]:
+    """(trace_id, observation_id) of the active Langfuse span, or ("", "") when tracing is off."""
+    if not get_settings().langfuse_enabled:
+        return "", ""
+    try:
+        client = get_client()
+        return client.get_current_trace_id() or "", client.get_current_observation_id() or ""
+    except Exception:
+        return "", ""
+
+
+def post_score(
+    *,
+    name: str,
+    value: float | str,
+    data_type: str,
+    trace_id: str = "",
+    observation_id: str = "",
+    comment: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    """Attach a Langfuse score (critic or human) to a trace/observation. No-op without keys or trace."""
+    if not get_settings().langfuse_enabled or not trace_id:
+        return
+    try:
+        get_client().create_score(
+            name=name,
+            value=value,
+            data_type=data_type,  # type: ignore[arg-type]
+            trace_id=trace_id,
+            observation_id=observation_id or None,
+            comment=comment,
+            metadata=metadata,
+        )
     except Exception:
         pass

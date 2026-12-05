@@ -46,6 +46,15 @@ def main() -> None:
     p_dec.add_argument("--reject", action="store_true")
     p_dec.add_argument("--reviewer", default="operator")
     p_dec.add_argument("--note", default="")
+    p_dec.add_argument("--senior", action="store_true", help="Approver is a senior operator")
+
+    sub.add_parser("dam-seed", help="[move 4] Seed normal dam history + runbook table")
+    p_inj = sub.add_parser("dam-inject", help="[move 4] Append an attack: frozen level sensor + uncommanded gate")
+    p_inj.add_argument("--hours", type=int, default=8)
+    p_dam = sub.add_parser("dam-run", help="[move 4] Read-only agents -> drafter -> critic -> HITL queue")
+    p_dam.add_argument("--adversarial", action="store_true", help="Add an announced unsafe prescription")
+    p_ro = sub.add_parser("ro-check", help="[move 4] Try a write with the agents' identity (must fail)")
+    p_ro.add_argument("--sql", default="DROP TABLE prescriptions")
 
     p_srv = sub.add_parser("serve", help="Start FastAPI server + HITL dashboard")
     p_srv.add_argument("--host", default="127.0.0.1")
@@ -88,8 +97,39 @@ def main() -> None:
                 approve=args.approve,
                 reviewer=args.reviewer,
                 note=args.note,
+                senior=args.senior,
             )
             console.print_json(json.dumps(res))
+        elif args.cmd == "dam-seed":
+            from ahead_of_time_starter.incident import seed_dam
+
+            console.print({"inserted": seed_dam(repo)})
+        elif args.cmd == "dam-inject":
+            from ahead_of_time_starter.incident import inject_incident
+
+            console.print(inject_incident(repo, hours=args.hours))
+        elif args.cmd == "dam-run":
+            from ahead_of_time_starter.incident import DamIncidentPipeline
+
+            res = DamIncidentPipeline(repo=repo).run(adversarial=args.adversarial)
+            table = Table(title=f"Prescriptions (trace {res['trace_id'] or 'n/a'}, agents as {res['agent_identity']})")
+            for col in ("id", "action_type", "risk_level", "critic_verdict", "status"):
+                table.add_column(col)
+            for r in res["prescriptions"]:
+                table.add_row(r["id"], r["action_type"], r["risk_level"], r["critic_verdict"], r["status"])
+            console.print(res["situation_summary"])
+            console.print(table)
+        elif args.cmd == "ro-check":
+            from ahead_of_time_starter.readonly import AgentSQL, ReadOnlyViolation
+
+            sql = AgentSQL(repo=repo)
+            try:
+                # skip the Python pre-check on purpose: show that ClickHouse itself refuses.
+                sql.query_df(args.sql, skip_precheck=True)
+                console.print(f"[red]WRITE SUCCEEDED as {sql.identity}: agents are NOT read-only[/red]")
+                raise SystemExit(1)
+            except ReadOnlyViolation as exc:
+                console.print(f"[green]Refused as {sql.identity}[/green]: {exc}")
         elif args.cmd == "serve":
             repo.seed_demo_data(force=False)
             uvicorn.run("ahead_of_time_starter.api:app", host=args.host, port=args.port, reload=False)
