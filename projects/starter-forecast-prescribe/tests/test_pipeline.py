@@ -81,6 +81,15 @@ def test_timestral_forecast_and_backtest(tmp_path: Path) -> None:
         assert bt["n_windows"] == 2
         assert bt["mae"] >= 0
         assert 0.0 <= bt["coverage_80_pct"] <= 100.0
+
+        nominal_anom = svc.score_anomaly(df["value"].tolist(), eval_tail=3)
+        assert nominal_anom["regime"] in {"nominal", "warning"}
+
+        repo.inject_incident("dc-paris-gpu-temp", steps=3, sigma_mult=5.0)
+        df_inc = repo.get_series("dc-paris-gpu-temp")
+        inc_anom = svc.score_anomaly(df_inc["value"].tolist(), eval_tail=3)
+        assert inc_anom["regime"] == "out_of_distribution"
+        assert inc_anom["outside_q95_steps"] >= 2
     finally:
         repo.close()
 
@@ -106,4 +115,24 @@ def test_fastapi_health_and_dashboard() -> None:
 
     dash = client.get("/")
     assert dash.status_code == 200
-    assert "Forecast, then Prescribe" in dash.text
+    assert "POC Simple" in dash.text
+
+    cockpit = client.get("/cockpit")
+    assert cockpit.status_code == 200
+    assert "POC Multi-Agent" in cockpit.text
+
+    poc_ch = client.post("/api/poc/clickhouse")
+    assert poc_ch.status_code == 200
+    assert len(poc_ch.json()["rows"]) == 3
+
+    poc_ts = client.post("/api/poc/timestral")
+    assert poc_ts.status_code == 200
+    assert "with_known_covariates" in poc_ts.json()
+    assert len(poc_ts.json()["with_known_covariates"]["q50"]) == 6
+
+    poc_lf = client.get("/api/poc/langfuse")
+    assert poc_lf.status_code == 200
+    assert "what_it_captures" in poc_lf.json()
+
+    forecasts = client.get("/api/forecasts")
+    assert forecasts.status_code == 200

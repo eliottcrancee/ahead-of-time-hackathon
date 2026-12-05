@@ -200,3 +200,77 @@ class TimestralService:
         }
         record_span(output_data={k: v for k, v in summary.items() if k != "windows"})
         return summary
+
+    @observe(name="timestral_residual_anomaly_score", as_type="tool")
+    def score_anomaly(
+        self,
+        values: list[float] | np.ndarray,
+        *,
+        eval_tail: int = 3,
+        clip_nonnegative: bool = False,
+        symmetric_averaging: bool = False,
+    ) -> dict[str, Any]:
+        """Forecast t+1..t+k from earlier history and measure residual distance on arrival."""
+        arr = np.asarray(values, dtype=np.float32)
+        if arr.size < eval_tail + 24:
+            raise ValueError(f"Need at least {eval_tail + 24} points for residual scoring")
+
+        ctx = arr[:-eval_tail]
+        actual_tail = arr[-eval_tail:]
+        pred = self.forecast(
+            ctx,
+            horizon=eval_tail,
+            clip_nonnegative=clip_nonnegative,
+            symmetric_averaging=symmetric_averaging,
+        )
+
+        steps: list[dict[str, Any]] = []
+        z_scores: list[float] = []
+        outside_q90 = 0
+        outside_q95 = 0
+
+        for i in range(eval_tail):
+            act = float(actual_tail[i])
+            q05, q10, q50, q90, q95 = pred.q05[i], pred.q10[i], pred.q50[i], pred.q90[i], pred.q95[i]
+            half_80 = max((q90 - q10) / 2.56, 1e-3)
+            z = abs(act - q50) / half_80
+            z_scores.append(z)
+            out_90 = not (q10 <= act <= q90)
+            out_95 = not (q05 <= act <= q95)
+            if out_90:
+                outside_q90 += 1
+            if out_95:
+                outside_q95 += 1
+            steps.append(
+                {
+                    "step": f"t+{i + 1}",
+                    "actual": round(act, 3),
+                    "q10": q10,
+                    "q50": q50,
+                    "q90": q90,
+                    "z_spread": round(z, 2),
+                    "outside_q95": out_95,
+                }
+            )
+
+        max_z = round(max(z_scores), 2)
+        mean_z = round(float(np.mean(z_scores)), 2)
+        if outside_q95 >= 2 or max_z >= 3.0:
+            regime = "out_of_distribution"
+        elif outside_q90 >= 2 or max_z >= 2.0:
+            regime = "warning"
+        else:
+            regime = "nominal"
+
+        result = {
+            "model_id": self.model_id,
+            "eval_tail": eval_tail,
+            "anomaly_score": max_z,
+            "mean_z_spread": mean_z,
+            "outside_q90_steps": outside_q90,
+            "outside_q95_steps": outside_q95,
+            "regime": regime,
+            "steps": steps,
+        }
+        record_span(output_data={k: v for k, v in result.items() if k != "steps"})
+        return result

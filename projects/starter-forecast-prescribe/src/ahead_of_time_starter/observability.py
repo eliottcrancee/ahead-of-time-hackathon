@@ -8,7 +8,15 @@ from langfuse import get_client, observe
 
 from ahead_of_time_starter.config import get_settings
 
-__all__ = ["observe", "record_generation", "record_span", "flush_traces", "langfuse_status"]
+__all__ = [
+    "observe",
+    "record_generation",
+    "record_span",
+    "score_trace",
+    "get_trace_info",
+    "flush_traces",
+    "langfuse_status",
+]
 
 
 def langfuse_status() -> dict[str, Any]:
@@ -17,6 +25,35 @@ def langfuse_status() -> dict[str, Any]:
         "enabled": settings.langfuse_enabled,
         "base_url": settings.langfuse_base_url if settings.langfuse_enabled else None,
     }
+
+
+def get_trace_info() -> dict[str, str | None]:
+    """Return active Langfuse trace ID and direct URL if configured."""
+    if not get_settings().langfuse_enabled:
+        return {"trace_id": None, "trace_url": None}
+    try:
+        client = get_client()
+        return {
+            "trace_id": client.get_current_trace_id(),
+            "trace_url": client.get_trace_url(),
+        }
+    except Exception:
+        return {"trace_id": None, "trace_url": None}
+
+
+def score_trace(*, name: str, value: float, comment: str = "") -> None:
+    """Attach a numeric evaluation score to the active Langfuse trace."""
+    if not get_settings().langfuse_enabled:
+        return
+    try:
+        get_client().score_current_trace(
+            name=name,
+            value=float(value),
+            data_type="NUMERIC",
+            comment=comment,
+        )
+    except Exception:
+        pass
 
 
 def record_generation(

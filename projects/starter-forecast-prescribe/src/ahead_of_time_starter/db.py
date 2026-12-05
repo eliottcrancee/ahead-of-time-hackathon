@@ -77,7 +77,7 @@ class ClickHouseRepo:
             """
             CREATE TABLE IF NOT EXISTS metrics_ts (
                 series_id String,
-                ts DateTime,
+                ts DateTime('UTC'),
                 value Float64,
                 covariate_load Float64,
                 is_weekend UInt8,
@@ -106,6 +106,23 @@ class ClickHouseRepo:
             ORDER BY id
             """
         )
+        self.execute(
+            """
+            CREATE TABLE IF NOT EXISTS forecasts (
+                id String,
+                created_at DateTime,
+                series_id String,
+                model_id String,
+                horizon UInt16,
+                q10 Array(Float64),
+                q50 Array(Float64),
+                q90 Array(Float64),
+                anomaly_score Float64,
+                regime String
+            ) ENGINE = MergeTree()
+            ORDER BY (series_id, created_at)
+            """
+        )
 
     def insert_metrics_df(self, df: pd.DataFrame) -> int:
         if df.empty:
@@ -116,7 +133,7 @@ class ClickHouseRepo:
             return len(df)
 
         values_sql = ", ".join(
-            f"({_sql_str(row['series_id'])}, parseDateTimeBestEffort({_sql_str(str(row['ts']))}), "
+            f"({_sql_str(row['series_id'])}, parseDateTimeBestEffort({_sql_str(str(row['ts']))}, 'UTC'), "
             f"{float(row['value'])}, {float(row['covariate_load'])}, {int(row['is_weekend'])}, "
             f"{_sql_str(row['unit'])})"
             for _, row in df.iterrows()
@@ -153,10 +170,8 @@ class ClickHouseRepo:
                 is_weekend = 1 if ts.weekday() >= 5 else 0
                 daily_wave = math.sin((hour_of_day - 6) * math.pi / 12.0)
                 load = max(0.1, 0.55 + 0.35 * daily_wave - 0.15 * is_weekend)
-                # Inject an accelerating ramp in the last 18 hours so agents have real urgency
-                ramp = (max(0, h - (hours - 18)) * 0.9) if series_id != "grid-eu-demand-mw" else (max(0, h - (hours - 18)) * 4.5)
                 noise = 0.8 * math.sin(h * 1.7) + 0.4 * math.cos(h * 2.9)
-                val = base + amp * daily_wave + trend * h + ramp + noise - (amp * 0.2 * is_weekend)
+                val = base + amp * daily_wave + trend * h + noise - (amp * 0.2 * is_weekend)
                 rows.append(
                     {
                         "series_id": series_id,
@@ -284,6 +299,77 @@ class ClickHouseRepo:
                 else:
                     rec[k] = None
         return records
+
+    def inject_incident(self, series_id: str, steps: int = 3, sigma_mult: float = 4.0) -> dict[str, Any]:
+        """Append anomalous t+1..t+steps points to simulate a live physical sensor/system incident."""
+        df = self.get_series(series_id, limit=200)
+        if df.empty:
+            raise ValueError(f"Series {series_id!r} not found")
+        std = float(df["value"].std() or 1.0)
+        last_val = float(df["value"].iloc[-1])
+        last_ts = pd.to_datetime(df["ts"].iloc[-1], utc=True).to_pydatetime()
+        unit = str(df["unit"].iloc[-1])
+
+        rows: list[dict[str, Any]] = []
+        for idx in range(1, steps + 1):
+            ts = last_ts + timedelta(hours=idx)
+            spike = std * sigma_mult * (0.7 + 0.2 * idx)
+            rows.append(
+                {
+                    "series_id": series_id,
+                    "ts": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                    "value": round(last_val + spike, 3),
+                    "covariate_load": 0.98,
+                    "is_weekend": 1 if ts.weekday() >= 5 else 0,
+                    "unit": unit,
+                }
+            )
+        inserted = self.insert_metrics_df(pd.DataFrame(rows))
+        return {"series_id": series_id, "injected_points": inserted, "latest_value": rows[-1]["value"]}
+
+    def save_forecast(self, record: dict[str, Any]) -> None:
+        self.ensure_schema()
+        q10_sql = "[" + ", ".join(str(float(x)) for x in record["q10"]) + "]"
+        q50_sql = "[" + ", ".join(str(float(x)) for x in record["q50"]) + "]"
+        q90_sql = "[" + ", ".join(str(float(x)) for x in record["q90"]) + "]"
+        self.execute(
+            f"""
+            INSERT INTO forecasts (
+                id, created_at, series_id, model_id, horizon,
+                q10, q50, q90, anomaly_score, regime
+            ) VALUES (
+                {_sql_str(record['id'])},
+                parseDateTimeBestEffort({_sql_str(record['created_at'])}),
+                {_sql_str(record['series_id'])},
+                {_sql_str(record['model_id'])},
+                {int(record['horizon'])},
+                {q10_sql},
+                {q50_sql},
+                {q90_sql},
+                {float(record['anomaly_score'])},
+                {_sql_str(record['regime'])}
+            )
+            """
+        )
+
+    def list_forecasts(self, series_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
+        self.ensure_schema()
+        where = f"WHERE series_id = {_sql_str(series_id)}" if series_id else ""
+        df = self.query_df(
+            f"""
+            SELECT id, created_at, series_id, model_id, horizon, anomaly_score, regime
+            FROM forecasts
+            {where}
+            ORDER BY created_at DESC
+            LIMIT {int(limit)}
+            """
+        )
+        if df.empty:
+            return []
+        rows = df.to_dict(orient="records")
+        for r in rows:
+            r["created_at"] = str(r["created_at"])
+        return rows
 
 
 def _sql_str(val: str) -> str:
