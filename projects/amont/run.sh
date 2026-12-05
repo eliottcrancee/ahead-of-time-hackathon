@@ -40,11 +40,13 @@ uv run python -m amont.agent_worker --mode "$WEB_MODE" --poll-sec 3 &
 WORKER_PID=$!
 
 echo "[amont] Running!"
+echo "  - UI Opérateur       : http://${HOST}:${PORT}/ (ou /operator)"
 echo "  - API / Health       : http://${HOST}:${PORT}/health"
 echo "  - Live Status        : http://${HOST}:${PORT}/status"
 echo "  - Prescriptions HITL : http://${HOST}:${PORT}/prescriptions"
 echo "  - Hurricane Bulletin : http://${HOST}:${PORT}/news/hurricane-alert"
 echo "  - Logs               : logs/server.log & logs/agent_worker.log"
+echo "  - Flux temps réel    : lance ./live.sh dans un autre terminal"
 echo "Press Ctrl+C to stop both."
 
 wait "$SERVER_PID" "$WORKER_PID"
