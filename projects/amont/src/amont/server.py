@@ -35,6 +35,9 @@ from pydantic import BaseModel
 from timestral import TimestralForecaster
 
 from amont.ingest_hai import get_client
+from amont.operator_live import live_situation
+
+OPERATOR_HTML = Path(__file__).resolve().parent / "operator.html"
 
 LOG_FILE = Path(__file__).resolve().parents[2] / "logs" / "server.log"
 LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -547,6 +550,43 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/operator", response_class=HTMLResponse)
+def operator_dashboard() -> str:
+    """Serve the real-time operator UX dashboard directly from Amont."""
+    return OPERATOR_HTML.read_text(encoding="utf-8")
+
+
+@app.get("/api/operator/situation")
+def api_operator_situation(source: str = Query(default="auto")) -> dict[str, Any]:
+    """Live ClickHouse situation payload consumed by operator.html."""
+    return live_situation()
+
+
+class ApprovalDecideBody(BaseModel):
+    approve: bool
+    senior: bool = False
+    reviewer: str = "operateur-terrain"
+
+
+class ApprovalEscalateBody(BaseModel):
+    reviewer: str = "operateur-terrain"
+    note: str = ""
+
+
+@app.post("/api/approvals/{alert_id}/decide")
+def api_approval_decide(alert_id: str, body: ApprovalDecideBody) -> dict[str, Any]:
+    return decide_prescription(
+        alert_id,
+        DecisionRequest(decision="APPROVED" if body.approve else "REJECTED", reviewer=body.reviewer),
+    )
+
+
+@app.post("/api/approvals/{alert_id}/escalate")
+def api_approval_escalate(alert_id: str, body: ApprovalEscalateBody) -> dict[str, Any]:
+    return {"alert_id": alert_id, "status": "ESCALATED", "reviewer": body.reviewer, "note": body.note}
 
 
 @app.get("/health")
