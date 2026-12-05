@@ -1,0 +1,1 @@
+"""Amont hackathon project."""

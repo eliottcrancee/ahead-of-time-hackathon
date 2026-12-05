@@ -1,68 +1,40 @@
-# Guide Complet — Hackathon Mistral × ClickHouse : *Ahead of Time*
+# Guide — Hackathon Mistral × ClickHouse : *Ahead of Time*
 
-**Date :** Samedi 5 décembre 2026 — Paris (en présentiel)  
-**Thème :** **"Forecast, then prescribe."**  
-**Poste :** MacBook Apple M5 Pro · 24 Go RAM · Python 3.13 (`uv`) · Paseo · VS Code · `vibe 3.2.1` · `agy`
+**Date :** Samedi 5 décembre 2026 — Albert School / Eugenia School, 18 rue de Paradis, Paris  
+**Projet :** `projects/amont/` — Dataset **`HAI 23.05`** (1 407 301 lignes, 86 capteurs P1/P2/P3/P4 à 1 Hz, 52 attaques labellisées)
 
 ---
 
-## 1. Planning du jour J (5 déc. 2026)
+## 1. Horaires officiels (extraits des slides)
 
-| Horaire | Étape | Objectif |
+| Horaire | Étape | Notes critiques |
 |---|---|---|
-| **09:00** | Accueil, petit-déj & networking | Récupérer accès ClickHouse Cloud, crédits Mistral API, clés Langfuse, datasets officiels |
-| **09:45** | Opening & Team Matching | Pitcher un angle fort (ex: énergie/dispatch/imbalance si dataset compatible) & verrouiller l'équipe |
-| **10:30** | Technical Kickoff & Start | Créer `projects/<hackathon-app>/` (ou copier `projects/starter-forecast-prescribe/`), brancher `.env`, ingérer le dataset |
-| **13:00** | Déjeuner | Jalon : **ClickHouse + Timestral + première trace Langfuse fonctionnels** |
-| **15:30** | Freeze core | Backtest unseen-data chiffré (avec vs sans covariables) + prescriptions Mistral Large 4 + UI HITL |
-| **17:30** | Finalist Demos | Démo 3 min : problème → SQL ClickHouse → quantiles Timestral (`q10–q90`) → prescription Mistral Large 4 → clic humain → trace Langfuse |
-| **18:30** | Award Ceremony | — |
+| **10:00–16:00** | Hack time | — |
+| **12:30** | Déjeuner & **Team Registration** | Enregistrer le nom d'équipe + les 4 membres pour avoir le numéro d'équipe |
+| **16:00** | **HARD STOP — Soumission** | **Repo GitHub + courte vidéo de démo + lien projet Langfuse** |
+| **17:00** | Round 1 | Démos de **5 min** en salles parallèles |
+| **19:30** | Finalistes | Final round à 20:00 |
+| **20:30–21:00** | Awards | Top 3 : $1 000 ClickHouse Cloud chacun (+ tickets Fulham vs Tottenham pour les 1ers) |
 
 ---
 
-## 2. Les 3 Règles Impératives du Jury
+## 2. Barème officiel sur 100 pts (*« Evidence beats polish »*)
 
-1. **Stack officielle utilisée de bout en bout :**
-   - **ClickHouse** (séries temporelles, features/agrégats SQL, état HITL).
-   - **Timestral** (`mistralai/Timestral-28M` pour itérer vite, `mistralai/Timestral-209M` pour la précision max ; 21 quantiles, jusqu'à 32 768 pas de contexte, covariables passées & futures connues).
-   - **Mistral Large 4** (`mistral-large-4`) pour le raisonnement décisionnel et la génération de prescriptions structurées.
-   - **Langfuse** : chaque exécution d'agent doit être tracée dans Langfuse.
-2. **Au moins un backtest sur données non vues :**
-   - Rolling-origin hors échantillon : MAE, RMSE, MAPE, Pinball Loss / couverture 80% (`[q10, q90]`).
-3. **Human-in-the-Loop (HITL) :**
-   - *"Nothing touches the real world without a human saying yes."*
-   - Persister en `pending_approval` avant toute action externe.
+- **25 pts — Forecast & prescription quality** : backtest *held-out* sur données jamais vues, décisions validables par un expert, honnêteté sur les erreurs.
+- **25 pts — Multi-agent design** : rôles clairs (`Data` → `Forecast` → `Critic` → `Drafter`) + agents qui s'arrêtent et demandent avant toute action risquée.
+- **20 pts — Observability & evaluation (Langfuse)** : 100% des runs tracés + **au moins 1 eval scoré** + **coût par run**.
+- **15 pts — ClickHouse at scale** : le SQL fait le lourd, beaucoup de séries, tous les forecasts persistés (horodatage + taille du modèle).
+- **15 pts — Decision & impact** : action réaliste d'opérateur avec l'intervalle d'incertitude affiché juste à côté (`q50` vs `q90`).
 
 ---
 
-## 3. Structure Orchestrateur & Sous-projets
+## 3. Commandes utiles (`projects/amont`)
 
-```text
-Hackhathon Mistral/
-├── AGENTS.md                          # Règles partagées Antigravity / Vibe / Paseo
-├── PROFILE.md                         # Profil & préférences d'Eliott
-├── HACKATHON_GUIDE.md                 # Ce guide
-├── docs/                              # Specs, schémas, notes du jour J
-├── datasets/                          # Fichiers CSV/Parquet bruts (gitignored)
-└── projects/
-    └── starter-forecast-prescribe/    # Starter kit Python/uv prêt et testé
-```
-
-Lancer le starter kit de référence :
 ```bash
-cd projects/starter-forecast-prescribe
-cp .env.example .env
-uv run pytest -v
-uv run ahead-of-time-starter serve --port 8000
+cd projects/amont
+uv sync
+uv run python -m amont.ingest_hai
+uv run python demo_timestral.py
 ```
 
----
-
-## 4. Pistes à fort levier (surtout avec ton background TSF Énergie)
-
-1. **Prescriptions pilotées par la queue de distribution (`q90` / `q10`), pas juste `q50` :**
-   - *Ex. asymétrie de coût* : si `q50` reste dans les clous mais que `q90` dépasse un seuil critique (prix négatif/spike, congestion, saturation thermique), l'agent recommande une couverture / pré-positionnement préventif chiffré.
-2. **Démonstration d'ablation dans le backtest :**
-   - Comparer `Timestral` univarié vs `Timestral + known_covariates` (calendrier, météo prévue, charge planifiée) sur fenêtres non vues : preuve quantitative immédiate pour le jury.
-3. **Boucle HITL + Langfuse live en démo :**
-   - Cliquer sur **Approve & Execute** dans l'UI, montrer le changement d'état `FINAL` dans ClickHouse, puis basculer sur l'arbre de trace Langfuse complet.
+*(Attention Wi-Fi école : utiliser `CLICKHOUSE_PORT=443`, le port `8443` est bloqué.)*

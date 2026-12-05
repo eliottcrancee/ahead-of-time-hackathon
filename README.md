@@ -1,51 +1,35 @@
-# Ahead of Time — Hackathon Mistral × ClickHouse (5 déc. 2026, Paris)
+# Amont — Ahead of Time (Hackathon Mistral × ClickHouse, Paris)
 
-Workspace orchestrateur + sous-projets Python (`uv`) pour le thème **"Forecast, then prescribe."**
+Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response across **1.4M+ industrial sensor rows (`HAI 23.05`)** stored in **ClickHouse Cloud**.
 
 ## Architecture du repo
 
 ```text
 .
-├── AGENTS.md                        # Contexte & pièges SDK vérifiés pour agents (Antigravity / Vibe / Paseo)
-├── HACKATHON_GUIDE.md               # Playbook, horaires & règles jury
-├── docs/                            # Specs, schémas, notes du jour J
-├── datasets/                        # Datasets CSV / Parquet (gitignored)
+├── AGENTS.md                        # Règles & pièges SDK vérifiés (Antigravity / Vibe / Paseo)
+├── HACKATHON_GUIDE.md               # Horaires officiels, barème jury & règles
+├── docs/                            # Slides officielles, specs & notes
+├── datasets/                        # Données brutes locales (gitignored)
 └── projects/
-    └── starter-forecast-prescribe/  # Starter kit fonctionnel (ClickHouse + Timestral + Mistral Large 4 + Langfuse + HITL)
+    ├── amont/                       # Projet principal Python (uv + pyproject.toml)
+    └── starter-forecast-prescribe/  # Starter + Move 4 (agents lecture seule, critic, HITL) — voir MOVE4_READONLY_CRITIC.md
 ```
 
-> Chaque service ou module du hackathon vit dans `projects/<nom>/` avec son propre `pyproject.toml` géré via `uv`.
+## Quickstart (`projects/amont`)
 
-## Quickstart (pour les teammates)
-
-Prérequis : [uv](https://docs.astral.sh/uv/) installé.
+Prérequis : [`uv`](https://docs.astral.sh/uv/) installé et un fichier `.env` à la racine avec `MISTRAL_API_KEY`, `CLICKHOUSE_*` et `LANGFUSE_*`.
 
 ```bash
 git clone https://github.com/eliottcrancee/ahead-of-time-hackathon.git
-cd ahead-of-time-hackathon/projects/starter-forecast-prescribe
+cd ahead-of-time-hackathon/projects/amont
 
-cp .env.example .env
-# Remplir MISTRAL_API_KEY, LANGFUSE_* et (optionnel) CLICKHOUSE_MODE=cloud
-
-uv sync --frozen
-uv run pytest -v
-uv run ahead-of-time-starter serve --port 8000
-```
-
-Ouvrir `http://127.0.0.1:8000` (dashboard interactif avec cône d'incertitude `q10–q90`, backtest hors échantillon et file de validation HITL).
-
-## Commandes CLI utiles
-
-```bash
-uv run ahead-of-time-starter seed --force
-uv run ahead-of-time-starter backtest --series dc-paris-gpu-temp --horizon 24 --windows 3
-uv run ahead-of-time-starter prescribe --series dc-paris-gpu-temp --horizon 24
-uv run ahead-of-time-starter approvals
-uv run ahead-of-time-starter decide <prescription_id> --approve
+uv sync
+uv run python -m amont.ingest_hai
+uv run python demo_timestral.py
 ```
 
 ## Règles non négociables du hackathon
-1. **Stack** : **ClickHouse** (`chdb` en dev local, ClickHouse Cloud en prod) + **Timestral** (`28M`/`209M`) + **Mistral Large 4** (`mistral-large-4`) + **Langfuse**.
-2. **Observabilité** : toutes les exécutions d'agent tracées dans Langfuse.
-3. **Backtest** : au moins un backtest rolling-origin strictement sur données non vues (zéro fuite temporelle).
-4. **Safety / HITL** : *"Nothing touches the real world without a human saying yes."*
+1. **Stack** : **ClickHouse Cloud** + **Timestral** (tous les forecasts et scores d'anomalie) + **Mistral Large 4** + **Langfuse** (100% des runs tracés + au moins 1 eval scoré + coût par run).
+2. **Backtest obligatoire** : au moins un backtest *rolling-origin* sur données jamais vues (zéro fuite temporelle).
+3. **Safety / HITL** : *"Nothing touches the real world unsupervised."*
+4. **Deadlines** : **12h30** enregistrement équipe · **16h00 hard stop** (repo + courte vidéo + lien Langfuse).
