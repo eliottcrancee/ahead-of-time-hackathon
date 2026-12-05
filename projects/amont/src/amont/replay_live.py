@@ -1,14 +1,14 @@
-"""Replay the end of the HAI test2 split into `observations`, one row per second, as if sensors were live.
+"""Replay an attack of the HAI test splits into `observations`, one row per second, as if sensors were live.
 
-HAI is the public ICS (industrial control system) security dataset; `test2` has labelled attacks.
+HAI is the public ICS (industrial control system) security dataset; `test1` and `test2` have labelled attacks.
 Flow: this script plays the sensors. server.py then reads `observations` as live data.
-Reads: table `hai_23_05` (rows with split = 'test2'). Writes: table `observations` (same columns, shifted timestamps).
+Reads: table `hai_23_05` (rows of the chosen split). Writes: table `observations` (same columns, shifted timestamps).
 Step 1: find the last attack burst (label = 1). Step 2: take rows from --context-seconds before it to the end.
 Step 3: shift timestamps so the burst starts at now + --delay seconds.
 Step 4: insert past rows in batches, then future rows at 1 row per second.
 Side effect: deletes the rows of `observations` in the time window it is about to write, so two runs never overlap.
 Run: cd projects/amont ; uv run python -m amont.replay_live --delay 120 [--context-seconds 3600]
-Other attack: add --split test1 --attack-index N (list them with --list-attacks). Default stays the last burst of test2.
+Other attack: add --split test1 --attack-index N (list them with --list-attacks). Default: the last burst of test1 (team choice).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ BATCH_SIZE = 500
 
 # Source and target tables are fixed here (no environment variable).
 SOURCE_TABLE = "hai_23_05"
-DEFAULT_SPLIT = "test2"
+DEFAULT_SPLIT = "test1"
 # Tries per insert before the script stops. A lost row leaves a 1-second hole, a crash stops the demo.
 INSERT_ATTEMPTS = 5
 # With --attack-index, seconds replayed after the end of the chosen burst (--tail-seconds overrides).
@@ -174,7 +174,7 @@ def replay(
 def main() -> None:
     """Parse arguments, locate the last attack burst, fetch the segment, then replay it."""
     parser = argparse.ArgumentParser(
-        description="Replay the tail of hai_23_05 (split=test2) in real time, attack arriving after --delay seconds"
+        description="Replay the tail of hai_23_05 in real time, attack arriving after --delay seconds"
     )
     parser.add_argument("--delay", type=int, required=True,
                         help="Seconds from script start until the start of the last attack burst")
@@ -190,6 +190,7 @@ def main() -> None:
     parser.add_argument("--list-attacks", action="store_true",
                         help="Print the attack bursts of the split with their index, then exit")
     args = parser.parse_args()
+
 
     client = get_client()
     try:

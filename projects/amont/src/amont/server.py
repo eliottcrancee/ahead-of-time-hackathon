@@ -34,6 +34,9 @@ from pydantic import BaseModel
 from timestral import TimestralForecaster
 
 from amont.ingest_hai import get_client
+from amont.operator_live import live_situation
+
+OPERATOR_HTML = Path(__file__).resolve().parent / "operator.html"
 
 LOG_FILE = Path(__file__).resolve().parents[2] / "logs" / "server.log"
 LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -64,11 +67,11 @@ HORIZON = 6
 # Detection rule: defaults taken from the test1 backtest; the live rule compares 1-step-ahead forecasts while the backtest mixes horizons 1 to 6.
 # EXCESS_THRESHOLD (2.0 std): best Event F1 on test1 (BACKTEST_RESULTS.md, section 6). Environment variable.
 # MIN_TRIGGERED_SENSORS (1): chosen by hand.
-# PERSISTENCE_TICKS (2 ticks = 20 s) and COOLDOWN_SEC (120 s): values written in BACKTEST_RESULTS.md.
+# PERSISTENCE_TICKS (2 ticks = 20 s) and COOLDOWN_SEC (60 s live; the backtest used 120 s).
 EXCESS_THRESHOLD = float(os.getenv("AMONT_EXCESS_THRESHOLD", "2.0"))
 MIN_TRIGGERED_SENSORS = int(os.getenv("AMONT_MIN_TRIGGERED_SENSORS", "1"))
 PERSISTENCE_TICKS = int(os.getenv("AMONT_PERSISTENCE_TICKS", "2"))
-COOLDOWN_SEC = int(os.getenv("AMONT_COOLDOWN_SEC", "120"))
+COOLDOWN_SEC = int(os.getenv("AMONT_COOLDOWN_SEC", "60"))
 # Rule name stored in each alert. It encodes the sensor count, the threshold and the persistence in seconds.
 RULE_ID = f"Q_ex99_{MIN_TRIGGERED_SENSORS}c_{EXCESS_THRESHOLD}s_{PERSISTENCE_TICKS * BUCKET_SEC}s"
 
@@ -600,6 +603,43 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/operator", response_class=HTMLResponse)
+def operator_dashboard() -> str:
+    """Serve the real-time operator UX dashboard directly from Amont."""
+    return OPERATOR_HTML.read_text(encoding="utf-8")
+
+
+@app.get("/api/operator/situation")
+def api_operator_situation(source: str = Query(default="auto")) -> dict[str, Any]:
+    """Live ClickHouse situation payload consumed by operator.html."""
+    return live_situation()
+
+
+class ApprovalDecideBody(BaseModel):
+    approve: bool
+    senior: bool = False
+    reviewer: str = "operateur-terrain"
+
+
+class ApprovalEscalateBody(BaseModel):
+    reviewer: str = "operateur-terrain"
+    note: str = ""
+
+
+@app.post("/api/approvals/{alert_id}/decide")
+def api_approval_decide(alert_id: str, body: ApprovalDecideBody) -> dict[str, Any]:
+    return decide_prescription(
+        alert_id,
+        DecisionRequest(decision="APPROVED" if body.approve else "REJECTED", reviewer=body.reviewer),
+    )
+
+
+@app.post("/api/approvals/{alert_id}/escalate")
+def api_approval_escalate(alert_id: str, body: ApprovalEscalateBody) -> dict[str, Any]:
+    return {"alert_id": alert_id, "status": "ESCALATED", "reviewer": body.reviewer, "note": body.note}
 
 
 @app.get("/health")

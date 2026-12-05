@@ -32,14 +32,15 @@ _IDENT = re.compile(r"^[A-Za-z0-9_]+$")
 def _client(settings: Settings) -> Any:
     import clickhouse_connect
 
-    user = settings.agent_clickhouse_user
+    user = settings.agent_clickhouse_user or settings.clickhouse_user
+    password = settings.agent_clickhouse_password or settings.clickhouse_password
     if not (settings.clickhouse_host and user):
         return None
     return clickhouse_connect.get_client(
         host=settings.clickhouse_host,
         port=int(os.getenv("CLICKHOUSE_PORT", "443")),
         username=user,
-        password=settings.agent_clickhouse_password,
+        password=password,
         database=settings.clickhouse_database,
         secure=settings.clickhouse_secure,
         connect_timeout=5,

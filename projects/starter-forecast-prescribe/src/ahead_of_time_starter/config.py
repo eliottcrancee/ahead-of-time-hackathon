@@ -9,7 +9,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[4] / ".env")
+load_dotenv(override=True)
 
 
 @dataclass(frozen=True)

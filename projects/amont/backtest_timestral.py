@@ -255,6 +255,8 @@ def benchmark_model(
         ("Q_ex99_1c_2.5_20s", ">=1 capteur > [q01,q99] + 2.5σ (20s)", apply_persistence((excess_q99 > 2.5).sum(axis=0) >= 1, 2)),
         ("Q_ex99_1c_2.0_20s", ">=1 capteur > [q01,q99] + 2.0σ (20s)", apply_persistence((excess_q99 > 2.0).sum(axis=0) >= 1, 2)),
         ("Q_ex99_1c_1.5_20s", ">=1 capteur > [q01,q99] + 1.5σ (20s)", apply_persistence((excess_q99 > 1.5).sum(axis=0) >= 1, 2)),
+        ("Q_ex99_1c_1.0_20s", ">=1 capteur > [q01,q99] + 1.0σ (20s)", apply_persistence((excess_q99 > 1.0).sum(axis=0) >= 1, 2)),
+        ("Q_ex99_1c_0.6_20s", ">=1 capteur > [q01,q99] + 0.6σ (20s)", apply_persistence((excess_q99 > 0.6).sum(axis=0) >= 1, 2)),
         ("Q_band99_4c_20s", ">=4 capteurs hors [q01, q99] (20s)", apply_persistence(out_q99.sum(axis=0) >= 4, 2)),
         ("Q_band99_3c_20s", ">=3 capteurs hors [q01, q99] (20s)", apply_persistence(out_q99.sum(axis=0) >= 3, 2)),
     ]
@@ -298,17 +300,19 @@ def benchmark_model(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Compare Timestral-28M vs Timestral-209M on HAI 23.05 test1")
+    parser = argparse.ArgumentParser(description="Compare Timestral-28M vs Timestral-209M on HAI 23.05")
     parser.add_argument("--models", nargs="+", default=DEFAULT_MODELS, help="Timestral model IDs to benchmark")
-    parser.add_argument("--eval-split", default="test1", help="Split evaluated (calibration stays on train1)")
+    parser.add_argument("--eval-split", "--split", dest="eval_split", default="test1", choices=["test1", "test2"], help="Split evaluated (calibration stays on train1)")
     parser.add_argument("--fixed-rule", default=None, help="Report this rule id as the retained rule instead of max event_f1")
     parser.add_argument("--out", default=None, help="Output JSON path (default: results/backtest_results.json)")
     args = parser.parse_args()
     eval_split = args.eval_split
     if not re.fullmatch(r"[A-Za-z0-9_]+", eval_split):
         raise SystemExit(f"invalid --eval-split {eval_split!r}")
-    out_path = Path(args.out).resolve() if args.out else RESULTS_PATH
     rule_selection = "frozen_from_test1" if args.fixed_rule else "max_f1_on_eval_split"
+    # Default file: backtest_results.json for test1, backtest_<split>_results.json otherwise. --out overrides.
+    default_out = RESULTS_PATH if eval_split == "test1" else RESULTS_PATH.with_name(f"backtest_{eval_split}_results.json")
+    out_path = Path(args.out).resolve() if args.out else default_out
 
     t0 = time.perf_counter()
     client = get_client()
