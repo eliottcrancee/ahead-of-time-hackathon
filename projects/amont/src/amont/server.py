@@ -30,6 +30,8 @@ from typing import Any
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 from timestral import TimestralForecaster
 
 from amont.ingest_hai import get_client
@@ -48,9 +50,11 @@ logger = logging.getLogger("amont.server")
 
 # --- Configuration (backtested defaults from BACKTEST_RESULTS.md) ---
 MODEL_ID = os.getenv("AMONT_MODEL_ID", "mistralai/Timestral-28M")
+CALIBRATION_TABLE = os.getenv("AMONT_CALIBRATION_TABLE", "hai_23_05")
 OBSERVATIONS_TABLE = os.getenv("AMONT_OBSERVATIONS_TABLE", "observations")
 PREDICTIONS_TABLE = os.getenv("AMONT_PREDICTIONS_TABLE", "predictions")
 ALERTS_TABLE = os.getenv("AMONT_ALERTS_TABLE", "alerts")
+PRESCRIPTIONS_TABLE = os.getenv("AMONT_PRESCRIPTIONS_TABLE", "prescriptions")
 
 TICK_INTERVAL_SEC = int(os.getenv("AMONT_TICK_INTERVAL_SEC", "10"))
 BUCKET_SEC = 10
@@ -124,6 +128,30 @@ def ensure_tables() -> None:
             ORDER BY (alert_ts, alert_id)
             """
         )
+        client.command(
+            f"""
+            CREATE TABLE IF NOT EXISTS {PRESCRIPTIONS_TABLE} (
+                alert_id String,
+                created_ts DateTime('UTC'),
+                version UInt64,
+                model_id LowCardinality(String),
+                verdict LowCardinality(String),
+                confidence Float64,
+                external_context String,
+                source_url String,
+                reasoning String,
+                projected_impact String,
+                recommended_action String,
+                safety_guardrails String,
+                status LowCardinality(String),
+                reviewer String,
+                langfuse_trace_id String,
+                estimated_cost_usd Float64
+            )
+            ENGINE = ReplacingMergeTree(version)
+            ORDER BY (alert_id)
+            """
+        )
     finally:
         client.close()
 
@@ -137,7 +165,7 @@ def calibrate_sensors_from_train1() -> tuple[list[str], dict[str, float]]:
             SELECT
                 toStartOfInterval(ts, INTERVAL {BUCKET_SEC} SECOND) AS bucket,
                 COLUMNS('^(P[1-4]_|x100)') APPLY(avg)
-            FROM {OBSERVATIONS_TABLE}
+            FROM {CALIBRATION_TABLE}
             WHERE split = 'train1'
             GROUP BY bucket
             ORDER BY bucket
@@ -335,6 +363,12 @@ def run_single_tick_sync(cutoff_ts: datetime | None = None) -> dict[str, Any]:
     latest_bucket = buckets[-1]
     latest_label = labels[-1]
     run_ts = latest_bucket  # causal forecast origin timestamp
+
+    # Skip duplicate work if no new bucket has arrived in `observations` yet
+    if cutoff_ts is None and STATE.last_observed_bucket is not None and latest_bucket <= STATE.last_observed_bucket:
+        STATE.last_tick_at = datetime.now(timezone.utc).isoformat()
+        logger.info("Waiting for new observations (latest_bucket=%s)", latest_bucket.strftime("%Y-%m-%d %H:%M:%S"))
+        return STATE.latest_snapshot or {"status": "waiting", "latest_bucket": latest_bucket.isoformat()}
 
     # 1. Run Timestral-28M on all 49 sensors in a single CPU batch
     t0 = time.perf_counter()
@@ -613,3 +647,167 @@ def list_alerts(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
         r["alert_ts"] = str(r["alert_ts"])
         r["triggered_sensors"] = json.loads(r.pop("triggered_sensors_json"))
     return {"count": len(records), "alerts": records}
+
+
+class DecisionRequest(BaseModel):
+    decision: str  # "APPROVED" or "REJECTED"
+    reviewer: str = "operator"
+
+
+@app.get("/prescriptions")
+def list_prescriptions(limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+    """Return latest version of each prescription (ReplacingMergeTree + FINAL)."""
+    client = get_client()
+    try:
+        df = client.query_df(
+            f"""
+            SELECT
+                alert_id,
+                created_ts,
+                version,
+                model_id,
+                verdict,
+                confidence,
+                external_context,
+                source_url,
+                reasoning,
+                projected_impact,
+                recommended_action,
+                safety_guardrails,
+                status,
+                reviewer,
+                langfuse_trace_id,
+                estimated_cost_usd
+            FROM {PRESCRIPTIONS_TABLE} FINAL
+            ORDER BY created_ts DESC
+            LIMIT {limit}
+            """
+        )
+    finally:
+        client.close()
+    records = df.to_dict(orient="records")
+    for r in records:
+        r["created_ts"] = str(r["created_ts"])
+    return {"count": len(records), "prescriptions": records}
+
+
+@app.post("/prescriptions/{alert_id}/decision")
+def decide_prescription(alert_id: str, body: DecisionRequest) -> dict[str, Any]:
+    """HITL approval/rejection: inserts a new version into ReplacingMergeTree (no ALTER UPDATE)."""
+    decision = body.decision.upper()
+    if decision not in {"APPROVED", "REJECTED"}:
+        raise HTTPException(status_code=400, detail="decision must be 'APPROVED' or 'REJECTED'")
+
+    client = get_client()
+    try:
+        df = client.query_df(
+            f"SELECT * FROM {PRESCRIPTIONS_TABLE} FINAL WHERE alert_id = '{alert_id}' LIMIT 1"
+        )
+        if df.empty:
+            raise HTTPException(status_code=404, detail=f"Prescription for alert_id='{alert_id}' not found")
+        row = df.iloc[0].to_dict()
+        new_version = int(row["version"]) + 1
+        created_dt = _normalize_dt(row["created_ts"])
+        client.insert(
+            PRESCRIPTIONS_TABLE,
+            [
+                [
+                    str(row["alert_id"]),
+                    created_dt,
+                    new_version,
+                    str(row["model_id"]),
+                    str(row["verdict"]),
+                    float(row["confidence"]),
+                    str(row["external_context"]),
+                    str(row["source_url"]),
+                    str(row["reasoning"]),
+                    str(row["projected_impact"]),
+                    str(row["recommended_action"]),
+                    str(row["safety_guardrails"]),
+                    decision,
+                    body.reviewer,
+                    str(row["langfuse_trace_id"]),
+                    float(row["estimated_cost_usd"]),
+                ]
+            ],
+            column_names=[
+                "alert_id",
+                "created_ts",
+                "version",
+                "model_id",
+                "verdict",
+                "confidence",
+                "external_context",
+                "source_url",
+                "reasoning",
+                "projected_impact",
+                "recommended_action",
+                "safety_guardrails",
+                "status",
+                "reviewer",
+                "langfuse_trace_id",
+                "estimated_cost_usd",
+            ],
+        )
+    finally:
+        client.close()
+    return {"alert_id": alert_id, "status": decision, "version": new_version, "reviewer": body.reviewer}
+
+
+@app.get("/news/hurricane-alert", response_class=HTMLResponse)
+def hurricane_news_page() -> str:
+    """Simulated breaking-news weather bulletin page linked by Mistral Large 4 prescriptions."""
+    now_str = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ALERTE MÉTÉO ROUGE — Ouragan Atlas (Catégorie 3)</title>
+  <style>
+    body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 32px; }}
+    .wrap {{ max-width: 780px; margin: 0 auto; background: #1e293b; border: 1px solid #334155; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }}
+    .banner {{ background: linear-gradient(90deg, #b91c1c, #dc2626); padding: 18px 28px; display: flex; justify-content: space-between; align-items: center; }}
+    .badge {{ background: #fef2f2; color: #991b1b; font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 999px; letter-spacing: 0.06em; }}
+    .content {{ padding: 28px; line-height: 1.65; }}
+    h1 {{ margin: 0 0 8px 0; font-size: 26px; color: #ffffff; }}
+    .meta {{ color: #94a3b8; font-size: 13px; margin-bottom: 20px; }}
+    .box {{ background: #0f172a; border-left: 4px solid #f59e0b; padding: 16px 20px; border-radius: 8px; margin: 20px 0; }}
+    ul {{ padding-left: 20px; }}
+    li {{ margin-bottom: 8px; }}
+    .footer {{ padding: 16px 28px; background: #0f172a; color: #64748b; font-size: 12px; border-top: 1px solid #334155; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="banner">
+      <strong>MÉTÉO-INDUSTRIE · BULLETIN D'URGENCE</strong>
+      <span class="badge">VIGILANCE ROUGE · CATÉGORIE 3</span>
+    </div>
+    <div class="content">
+      <h1>Ouragan « Atlas » : rafales à 185 km/h et perturbations réseau autour du secteur thermique</h1>
+      <div class="meta">Publié le {now_str} · Source : Centre National de Vigilance Météorologique &amp; Réseau Haute Tension</div>
+      <p>
+        L'ouragan <strong>Atlas</strong> (Catégorie 3) touche actuellement la zone côtière industrielle où est implantée la centrale thermique
+        (boucles chaudière P1, turbine P2, prise d'eau P3 et couplage réseau HIL P4). Une chute barométrique brutale de
+        <strong>-38 hPa en 45 minutes</strong> ainsi que des micro-coupures sur les lignes 225 kV sont signalées par les opérateurs réseau.
+      </p>
+      <div class="box">
+        <strong>Impacts physiques attendus sur les capteurs SCADA/ICS :</strong>
+        <ul>
+          <li><strong>Chaudière (P1)</strong> : instabilités de pression (<code>P1_PCV01Z</code>, <code>P1_PCV02Z</code>, <code>P1_PIT01</code>) et variations rapides de débit (<code>P1_FT01</code>, <code>P1_FT03</code>) liées à la compensation de charge.</li>
+          <li><strong>Turbine &amp; Réseau (P2 / P4)</strong> : fluctuations de charge électrique (<code>P4_ST_LD</code>, <code>P4_ST_PT01</code>) et vibrations transitoires.</li>
+          <li><strong>Prise d'eau (P3)</strong> : hausse de turbidité et variation de pression/débit d'alimentation (<code>P3_LIT01</code>, <code>P3_PIT01</code>).</li>
+        </ul>
+      </div>
+      <p>
+        <strong>Consigne recommandée aux opérateurs :</strong> privilégier une <em>procédure tempête</em> (stabilisation progressive des vannes,
+        mise en réserve tournante et surveillance renforcée) plutôt qu'un arrêt d'urgence cybersécurité, sauf preuve d'intrusion avérée.
+      </p>
+    </div>
+    <div class="footer">
+      Bulletin de démonstration — Projet Amont (Hackathon Ahead of Time · Mistral × ClickHouse).
+    </div>
+  </div>
+</body>
+</html>"""
