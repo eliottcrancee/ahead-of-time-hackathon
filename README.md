@@ -1,22 +1,29 @@
-# Amont — Ahead of Time (Hackathon Mistral × ClickHouse, Paris)
+# Amont — Ahead of Time (Mistral × ClickHouse Hackathon, Paris)
 
-Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response across **1.18M+ industrial sensor rows (`HAI 23.05`)** stored in **ClickHouse Cloud**.
+Zero-shot cyber-physical anomaly monitoring with a human-in-the-loop response, on two data sources stored in **ClickHouse Cloud**:
 
-## Architecture du repo
+- **HAI 23.05**: 1.18M rows, one per second, from 86 sensors of a public industrial testbed (boiler, turbine, pumped-storage hydro), with labelled attacks to measure detection;
+- **Hub'Eau**: real river flows around the Génissiat dam on the Rhône, including the flood of 22–23 November 2026.
+
+Timestral produces every forecast and anomaly score. Mistral Large 4 agents triage each case, and a human makes every decision. The attacks come from the public HAI testbed or are simulated by us: the Génissiat dam and its operator were never attacked.
+
+## Repository layout
 
 ```text
 .
-├── AGENTS.md                        # Règles & pièges SDK vérifiés (Antigravity / Vibe / Paseo)
-├── HACKATHON_GUIDE.md               # Horaires officiels, barème jury & règles
-├── docs/                            # Slides officielles, specs & notes
-├── datasets/                        # Données brutes locales (gitignored)
+├── AGENTS.md              # Rules and verified SDK notes for our coding assistants (French)
+├── BUILT-BEFORE.md        # What was prepared before the event
+├── HACKATHON_GUIDE.md     # Official schedule, judging criteria and rules (French)
+├── docs/                  # Official slides, HAI dataset reference, stack guide (French)
+├── prep/                  # Hub'Eau scripts, light river data and feasibility tests, prepared before the event
+├── datasets/              # Local raw data (gitignored)
 └── projects/
-    └── amont/                       # Projet principal Python (uv + pyproject.toml)
+    └── amont/             # Main Python project (uv + pyproject.toml)
 ```
 
 ## Quickstart (`projects/amont`)
 
-Prérequis : [`uv`](https://docs.astral.sh/uv/) installé et un fichier `.env` à la racine avec `MISTRAL_API_KEY`, `CLICKHOUSE_*` et `LANGFUSE_*`.
+Requirements: [`uv`](https://docs.astral.sh/uv/) and a `.env` file at the repository root with `MISTRAL_API_KEY`, `CLICKHOUSE_*` and `LANGFUSE_*`.
 
 ```bash
 git clone https://github.com/eliottcrancee/ahead-of-time-hackathon.git
@@ -27,8 +34,9 @@ uv run python -m amont.ingest_hai
 uv run python demo_timestral.py
 ```
 
-## Règles non négociables du hackathon
-1. **Stack** : **ClickHouse Cloud** + **Timestral** (tous les forecasts et scores d'anomalie) + **Mistral Large 4** + **Langfuse** (100% des runs tracés + au moins 1 eval scoré + coût par run).
-2. **Backtest obligatoire** : au moins un backtest *rolling-origin* sur données jamais vues (zéro fuite temporelle).
-3. **Safety / HITL** : *"Nothing touches the real world unsupervised."*
-4. **Deadlines** : **12h30** enregistrement équipe · **16h00 hard stop** (repo + courte vidéo + lien Langfuse).
+## Hackathon rules we build against
+
+1. **Stack**: ClickHouse Cloud + Timestral (every forecast and anomaly score) + Mistral Large 4 + Langfuse (every agent run traced, at least one scored eval, cost per run).
+2. **Backtest**: at least one rolling-origin backtest on unseen data, with no temporal leakage.
+3. **Safety, human in the loop**: *"Nothing touches the real world unsupervised."*
+4. **Deadlines**: 12:30 team registration · 16:00 hard stop (repository + short demo video + Langfuse link).

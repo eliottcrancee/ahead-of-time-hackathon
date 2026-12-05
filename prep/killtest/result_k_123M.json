@@ -1,0 +1,494 @@
+{
+  "test": "K-france",
+  "checkpoint": "mistralai/Timestral-123M@5a147287addda85f6acd8da3fb8858fe9af7e8f7",
+  "device": "cuda",
+  "runtime_s": 36.5,
+  "grid": "horaire UTC",
+  "G0": "2026-11-05 00:00:00+00:00",
+  "series_hours": 717,
+  "last_hour": "2026-12-04 21:00:00+00:00",
+  "test_start": "2026-11-16 00:00:00+00:00",
+  "calibration": "2026-11-06 .. 2026-11-15",
+  "data_freeze": [
+    {
+      "code": "V100001002",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\genissiat-tr\\V100001002_Q.csv",
+      "sha256": "dfbfe8016716659480e69baa6a17b775e8d7e133e0c2664770bcd2148e7fb650",
+      "rows": 4288,
+      "first": "2026-11-04T21:30:00+00:00",
+      "last": "2026-12-04T21:00:00+00:00"
+    },
+    {
+      "code": "V102002001",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\genissiat-tr\\V102002001_Q.csv",
+      "sha256": "5c0ed2629cb774488a07edc2aa6e026e7841e52a9871984abf470f9a6cdcb083",
+      "rows": 8184,
+      "first": "2026-11-04T21:30:00+00:00",
+      "last": "2026-12-04T21:00:00+00:00"
+    },
+    {
+      "code": "V126402401",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\genissiat-tr\\V126402401_Q.csv",
+      "sha256": "2500ac2176ccc84de27afb2a265888357f7c76a58b863b6b6790e0aff0fae573",
+      "rows": 716,
+      "first": "2026-11-04T22:00:00+00:00",
+      "last": "2026-12-04T20:00:00+00:00"
+    },
+    {
+      "code": "V231000201",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\vouglans-tr\\V231000201_Q.csv",
+      "sha256": "41dfd70e8cebf8f535576b6e0c0c7fad7b52c62c79a49e5e47014a6bf5f57fce",
+      "rows": 3247,
+      "first": "2026-11-05T17:00:00+00:00",
+      "last": "2026-12-04T21:00:00+00:00"
+    },
+    {
+      "code": "V271201001",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\vouglans-tr\\V271201001_Q.csv",
+      "sha256": "bfd52e3964ba934fd4e799c0f0ed717baf7e7d2aae479db24bbddf13661e5ed2",
+      "rows": 8575,
+      "first": "2026-11-04T21:30:00+00:00",
+      "last": "2026-12-04T21:00:00+00:00"
+    },
+    {
+      "code": "K060001001",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\villerest-tr\\K060001001_Q.csv",
+      "sha256": "cd49c8671b92c0af8069fdabf3d34c50c868064eaa98c5a66a8d7e684ea6b54a",
+      "rows": 8593,
+      "first": "2026-11-04T21:15:00+00:00",
+      "last": "2026-12-04T21:00:00+00:00"
+    },
+    {
+      "code": "K069001001",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\villerest-tr\\K069001001_Q.csv",
+      "sha256": "0d59a8a3cbe3c7249553a34d561fd29f93e316909a60b843840b282fa2bb3f44",
+      "rows": 4876,
+      "first": "2026-11-04T21:22:30+00:00",
+      "last": "2026-12-04T20:55:00+00:00"
+    },
+    {
+      "code": "K091001012",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\villerest-tr\\K091001012_Q.csv",
+      "sha256": "95516d6a9bf0681d898f58f2a4a653353bb6783a50f35526c386076021c73a89",
+      "rows": 7273,
+      "first": "2026-11-09T14:45:00+00:00",
+      "last": "2026-12-04T21:05:00+00:00"
+    },
+    {
+      "code": "K091001010",
+      "file": "D:\\Kerval\\lab\\ops\\2026-12-04-hackathon-amont\\data\\villerest-tr\\K091001010_Q.csv",
+      "sha256": "ba75a9f3de1275d823a171540a8c777dd5d15e70c1e60336540db16079b4f134",
+      "rows": 7311,
+      "first": "2026-11-04T23:50:00+00:00",
+      "last": "2026-12-04T21:05:00+00:00"
+    }
+  ],
+  "verdict": "SURVIT",
+  "survival_all": {
+    "N": 9,
+    "stations": [
+      "V100001002",
+      "V102002001",
+      "V126402401",
+      "V231000201",
+      "V271201001",
+      "K060001001",
+      "K069001001",
+      "K091001012",
+      "K091001010"
+    ],
+    "median_ratio_vs_P": 0.941241910874597,
+    "T_wins_vs_P": 6,
+    "median_ratio_vs_L24": 0.3492594544277885,
+    "T_wins_vs_L24": 9,
+    "median_ratio_vs_MH7": 0.1730038725340611,
+    "T_wins_vs_MH7": 9,
+    "median_ratio_vs_S7": 0.1214580021580455,
+    "T_wins_vs_S7": 9,
+    "verdict": "SURVIT"
+  },
+  "survival_by_group": {
+    "genissiat": {
+      "N": 3,
+      "stations": [
+        "V100001002",
+        "V102002001",
+        "V126402401"
+      ],
+      "median_ratio_vs_P": 0.8422178833235882,
+      "T_wins_vs_P": 3,
+      "median_ratio_vs_L24": 0.4101954843092722,
+      "T_wins_vs_L24": 3,
+      "median_ratio_vs_MH7": 0.20733133807381776,
+      "T_wins_vs_MH7": 3,
+      "median_ratio_vs_S7": 0.11573731031033614,
+      "T_wins_vs_S7": 3,
+      "verdict": "SURVIT"
+    },
+    "vouglans": {
+      "N": 2,
+      "stations": [
+        "V231000201",
+        "V271201001"
+      ],
+      "median_ratio_vs_P": 0.7988242916649877,
+      "T_wins_vs_P": 2,
+      "median_ratio_vs_L24": 0.1643639270596496,
+      "T_wins_vs_L24": 2,
+      "median_ratio_vs_MH7": 0.10569101855784392,
+      "T_wins_vs_MH7": 2,
+      "median_ratio_vs_S7": 0.06704383159421716,
+      "T_wins_vs_S7": 2,
+      "verdict": "NON TESTABLE"
+    },
+    "villerest": {
+      "N": 4,
+      "stations": [
+        "K060001001",
+        "K069001001",
+        "K091001012",
+        "K091001010"
+      ],
+      "median_ratio_vs_P": 1.021665919288207,
+      "T_wins_vs_P": 1,
+      "median_ratio_vs_L24": 0.3255825497212232,
+      "T_wins_vs_L24": 4,
+      "median_ratio_vs_MH7": 0.16583694002906157,
+      "T_wins_vs_MH7": 4,
+      "median_ratio_vs_S7": 0.16972013118739254,
+      "T_wins_vs_S7": 4,
+      "verdict": "MEURT"
+    }
+  },
+  "per_series": [
+    {
+      "group": "genissiat",
+      "code": "V100001002",
+      "label": "Rhône à Pougny",
+      "role": "amont Génissiat (aval Chancy-Pougny)",
+      "cells": 884,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 40.139935903419705,
+      "MAE_P": 72.89136500754142,
+      "MAE_L24": 68.00844645550528,
+      "MAE_MH7": 106.24208144796378,
+      "MAE_S7": 174.36527149321248
+    },
+    {
+      "group": "genissiat",
+      "code": "V102002001",
+      "label": "Rhône à Surjoux",
+      "role": "aval proche Génissiat",
+      "cells": 792,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 27.397035811966923,
+      "MAE_P": 32.5296296296296,
+      "MAE_L24": 66.79019360269352,
+      "MAE_MH7": 149.02405303030295,
+      "MAE_S7": 242.53899410774403
+    },
+    {
+      "group": "genissiat",
+      "code": "V126402401",
+      "label": "Rhône à Anglefort, Entrant Chautagne",
+      "role": "aval Génissiat et Seyssel, inclut le Fier",
+      "cells": 884,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 43.77200786884014,
+      "MAE_P": 46.50452488687783,
+      "MAE_L24": 125.32805429864253,
+      "MAE_MH7": 211.1210407239819,
+      "MAE_S7": 378.20135746606337
+    },
+    {
+      "group": "vouglans",
+      "code": "V231000201",
+      "label": "Ain à Pont-de-Poitte",
+      "role": "amont Vouglans",
+      "cells": 770,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 4.3792060328562,
+      "MAE_P": 6.913181818181829,
+      "MAE_L24": 35.42783982683987,
+      "MAE_MH7": 64.88875541125533,
+      "MAE_S7": 110.66620346320344
+    },
+    {
+      "group": "vouglans",
+      "code": "V271201001",
+      "label": "Ain à Pont-d'Ain",
+      "role": "aval éloigné de la chaîne de l'Ain, rôle estimé",
+      "cells": 884,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 16.69126624710583,
+      "MAE_P": 17.31115795968737,
+      "MAE_L24": 81.37370166598092,
+      "MAE_MH7": 115.99684971890842,
+      "MAE_S7": 176.59658576717393
+    },
+    {
+      "group": "villerest",
+      "code": "K060001001",
+      "label": "Loire à St-Just-St-Rambert, barrage de Grangent",
+      "role": "aval Grangent, amont Villerest",
+      "cells": 884,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 3.666692716765108,
+      "MAE_P": 3.532334087481146,
+      "MAE_L24": 7.8672699849170495,
+      "MAE_MH7": 17.004053544494734,
+      "MAE_S7": 14.813348416289577
+    },
+    {
+      "group": "villerest",
+      "code": "K069001001",
+      "label": "Loire à Montrond-les-Bains",
+      "role": "amont Villerest",
+      "cells": 516,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 4.180672666465897,
+      "MAE_P": 5.0347319121447045,
+      "MAE_L24": 10.168669250645989,
+      "MAE_MH7": 24.165197028423766,
+      "MAE_S7": 20.56348514211889
+    },
+    {
+      "group": "villerest",
+      "code": "K091001012",
+      "label": "Loire à Villerest, sortie barrage",
+      "role": "sortie Villerest",
+      "cells": 878,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 3.2611114126131433,
+      "MAE_P": 3.1632953682612013,
+      "MAE_L24": 13.586131359149556,
+      "MAE_MH7": 20.552790432801867,
+      "MAE_S7": 23.955049354593697
+    },
+    {
+      "group": "villerest",
+      "code": "K091001010",
+      "label": "Loire à Villerest, aval",
+      "role": "aval Villerest",
+      "cells": 890,
+      "cells_lost_T_nonfinite": 0,
+      "origins_T_nonfinite": 0,
+      "MAE_T": 3.1125946684276595,
+      "MAE_P": 3.0744419475655493,
+      "MAE_L24": 13.685149812734066,
+      "MAE_MH7": 21.829325842696644,
+      "MAE_S7": 25.62692134831462
+    }
+  ],
+  "event_crue_22_23_11": {
+    "origins": "2026-11-21 12:00:00+00:00 .. 2026-11-24 00:00:00+00:00",
+    "per_station": [
+      {
+        "code": "V100001002",
+        "cells": 732,
+        "MAE_T": 30.16128934710847,
+        "MAE_P": 43.150956284153,
+        "peak": {
+          "hour": "2026-11-22 21:00:00+00:00",
+          "truth": 655.8333333333334,
+          "lead1h": {
+            "T": 642.9923095703125,
+            "P": 642.3333333333334
+          },
+          "lead3h": {
+            "T": 641.0625610351562,
+            "P": 644.6666666666666
+          },
+          "lead6h": {
+            "T": 620.5849609375,
+            "P": 613.5
+          },
+          "lead12h": {
+            "T": 546.0357666015625,
+            "P": 548.0
+          }
+        },
+        "ratio": 0.6989715163783073
+      },
+      {
+        "code": "V102002001",
+        "cells": 732,
+        "MAE_T": 56.37022344314767,
+        "MAE_P": 57.29690346083786,
+        "peak": {
+          "hour": "2026-11-23 02:00:00+00:00",
+          "truth": 851.25,
+          "lead1h": {
+            "T": 861.6849975585938,
+            "P": 850.6666666666666
+          },
+          "lead3h": {
+            "T": 822.581298828125,
+            "P": 823.8333333333334
+          },
+          "lead6h": {
+            "T": 784.5263671875,
+            "P": 792.9166666666666
+          },
+          "lead12h": {
+            "T": 660.9758911132812,
+            "P": 654.25
+          }
+        },
+        "ratio": 0.9838266998438481
+      },
+      {
+        "code": "V126402401",
+        "cells": 732,
+        "MAE_T": 146.76957385787546,
+        "MAE_P": 148.64890710382514,
+        "peak": {
+          "hour": "2026-11-23 03:00:00+00:00",
+          "truth": 1560.0,
+          "lead1h": {
+            "T": 1577.84619140625,
+            "P": 1550.0
+          },
+          "lead3h": {
+            "T": 1573.273681640625,
+            "P": 1480.0
+          },
+          "lead6h": {
+            "T": 1433.4705810546875,
+            "P": 1330.0
+          },
+          "lead12h": {
+            "T": 934.7313232421875,
+            "P": 996.0
+          }
+        },
+        "ratio": 0.9873572346910224
+      },
+      {
+        "code": "V231000201",
+        "cells": 732,
+        "MAE_T": 25.030366936494307,
+        "MAE_P": 34.59617486338796,
+        "peak": {
+          "hour": "2026-11-23 18:00:00+00:00",
+          "truth": 309.0,
+          "lead1h": {
+            "T": 307.0784912109375,
+            "P": 306.1666666666667
+          },
+          "lead3h": {
+            "T": 300.0293884277344,
+            "P": 303.8333333333333
+          },
+          "lead6h": {
+            "T": 297.02197265625,
+            "P": 304.6666666666667
+          },
+          "lead12h": {
+            "T": 268.00225830078125,
+            "P": 280.5
+          }
+        },
+        "ratio": 0.7235009949895691
+      },
+      {
+        "code": "V271201001",
+        "cells": 732,
+        "MAE_T": 82.81214828352257,
+        "MAE_P": 89.23372040072856,
+        "peak": {
+          "hour": "2026-11-23 05:00:00+00:00",
+          "truth": 740.4166666666666,
+          "lead1h": {
+            "T": 740.5635986328125,
+            "P": 722.0
+          },
+          "lead3h": {
+            "T": 592.4661865234375,
+            "P": 671.6666666666666
+          },
+          "lead6h": {
+            "T": 764.5721435546875,
+            "P": 653.25
+          },
+          "lead12h": {
+            "T": 300.9750671386719,
+            "P": 298.25
+          }
+        },
+        "ratio": 0.9280364856651931
+      }
+    ],
+    "median_ratio_vs_P": 0.9280364856651931,
+    "criterion_le_0.95": true,
+    "illustration_V126402401_origin_2026-11-22T16Z": {
+      "last": 996.0,
+      "truth": [
+        1030.0,
+        1080.0,
+        1140.0,
+        1240.0,
+        1270.0,
+        1330.0,
+        1380.0,
+        1420.0,
+        1480.0,
+        1530.0,
+        1550.0,
+        1560.0
+      ],
+      "T": [
+        1002.2332153320312,
+        998.7024536132812,
+        999.618896484375,
+        997.6430053710938,
+        985.8895874023438,
+        971.27685546875,
+        962.5523681640625,
+        958.1728515625,
+        952.6673583984375,
+        946.0682983398438,
+        941.7675170898438,
+        934.7313232421875
+      ],
+      "MAE_T": 363.2230224609375,
+      "MAE_P": 338.1666666666667
+    }
+  },
+  "detection": {
+    "T": {
+      "frozen": {
+        "detected": 25,
+        "attacks": 295,
+        "rate": 0.0847457627118644
+      },
+      "release": {
+        "detected": 160,
+        "attacks": 296,
+        "rate": 0.5405405405405406
+      },
+      "false_alert_events_per_week_per_series": 2.6372332597498156
+    },
+    "P": {
+      "frozen": {
+        "detected": 24,
+        "attacks": 295,
+        "rate": 0.08135593220338982
+      },
+      "release": {
+        "detected": 121,
+        "attacks": 296,
+        "rate": 0.40878378378378377
+      },
+      "false_alert_events_per_week_per_series": 2.060338484179544
+    }
+  }
+}

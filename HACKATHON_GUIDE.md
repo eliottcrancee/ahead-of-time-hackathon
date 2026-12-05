@@ -1,7 +1,7 @@
 # Guide — Hackathon Mistral × ClickHouse : *Ahead of Time*
 
 **Date :** Samedi 5 décembre 2026 — Albert School / Eugenia School, 18 rue de Paradis, Paris  
-**Projet :** `projects/amont/` — Dataset **`HAI 23.05`** (1 180 800 lignes à 1 Hz, 86 capteurs P1/P2/P3/P4, 52 attaques labellisées)
+**Projet :** `projects/amont/` — Dataset **`HAI 23.05`** (1 180 800 lignes à 1 Hz, 86 capteurs P1/P2/P3/P4, 52 attaques labellisées) et débits Hub'Eau du Rhône autour de Génissiat (`prep/hubeau/`)
 
 ---
 
@@ -11,6 +11,7 @@
 |---|---|---|
 | **10:00–16:00** | Hack time | — |
 | **12:30** | Déjeuner & **Team Registration** | Enregistrer le nom d'équipe + les 4 membres pour avoir le numéro d'équipe |
+| **15:45** | Gel du code (décision d'équipe) | Vidéo et slides préparées en parallèle avant |
 | **16:00** | **HARD STOP — Soumission** | **Repo GitHub + courte vidéo de démo + lien projet Langfuse** |
 | **17:00** | Round 1 | Démos de **5 min** en salles parallèles |
 | **19:30** | Finalistes | Final round à 20:00 |
