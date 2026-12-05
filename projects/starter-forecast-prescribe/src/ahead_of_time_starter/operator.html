@@ -54,44 +54,44 @@
   <button onclick="runDemo()" class="pxbtn px-4 bg-[#2b2f33] text-white font-semibold">Lancer la démo (historique, attaque, agents, critique)</button>
 </div>
 
-<main id="app" class="hidden max-w-[1500px] mx-auto p-4 grid gap-5 grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_360px]">
+<main id="app" class="hidden max-w-[1400px] mx-auto p-4 grid gap-5 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]">
   <aside class="space-y-4">
     <div class="pxbox p-3">
       <div class="flex items-center justify-between mb-2"><h2 class="ttl text-sm">Alarmes actives</h2><span id="alarmCount" class="text-xs"></span></div>
       <div id="alerts" class="space-y-2"></div>
     </div>
-    <div class="pxbox p-3 text-sm">
-      <h2 class="ttl text-sm mb-1">Fiabilité prévisions</h2>
-      <div id="bt"></div>
-    </div>
     <button onclick="runDemo()" id="demoBtn" class="pxbtn w-full bg-[#eceef0] text-sm font-semibold">Rejouer la démo</button>
   </aside>
 
-  <section class="space-y-5 min-w-0">
-    <div class="pxbox p-5">
-      <div id="alertHead"></div>
-      <div id="compare" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4"></div>
-      <div id="chart" class="w-full h-[300px] mt-4 bg-white border-2 border-[#3f444a]"></div>
-      <p class="text-xs text-[#4b5157] mt-2">Bande grise-bleue : ce que Timestral prévoyait à partir de l'historique (8 cas sur 10 doivent y tomber). Trait noir : ce que le capteur a réellement mesuré. Losange rouge : mesure hors prévision.</p>
-    </div>
-    <div class="pxbox p-5">
-      <h3 class="ttl text-base mb-1">Que faire ?</h3>
-      <p class="text-xs text-[#4b5157] mb-4">Recommandations des agents (mistral-large-4) pour cette alarme, vérifiées par le critique. Rien n'est exécuté sans votre décision.</p>
-      <div id="rxs" class="space-y-4"></div>
+  <!-- Niveau 1 : vue d'ensemble -->
+  <section id="overview" class="min-w-0">
+    <div class="pxbox p-4">
+      <div class="flex flex-wrap items-baseline gap-3 mb-3"><h2 class="ttl text-base">Vue d'ensemble · barrage</h2>
+        <span class="text-xs text-[#4b5157]">Cliquez une alarme ou un capteur pour le détail.</span></div>
+      <svg id="dam" viewBox="0 0 320 176" class="crisp w-full h-auto bg-[#c9ccd0] border-2 border-[#3f444a]"></svg>
+      <div id="faceplates" class="mt-4 grid gap-3 md:grid-cols-3"></div>
+      <div id="bt" class="mt-3 text-xs text-[#4b5157]"></div>
     </div>
   </section>
 
-  <aside class="lg:col-span-2 xl:col-span-1 grid gap-5 lg:grid-cols-2 xl:grid-cols-1 content-start">
-    <div class="pxbox p-3">
-      <h2 class="ttl text-sm mb-2">Synoptique · barrage</h2>
-      <svg id="dam" viewBox="0 0 320 176" class="crisp w-full h-auto bg-[#c9ccd0] border-2 border-[#3f444a]"></svg>
-      <div id="faceplates" class="mt-3 space-y-2"></div>
+  <!-- Niveau 2 : une alarme -->
+  <section id="detail" class="hidden min-w-0 space-y-5">
+    <button data-back="1" class="pxbtn px-4 bg-[#eceef0] text-sm font-semibold">← Vue d'ensemble</button>
+    <div class="pxbox p-5">
+      <div id="alertHead"></div>
+      <div id="compare" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4"></div>
+      <details class="mt-4"><summary class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center">Voir la courbe prévision / mesure ▾</summary>
+        <div id="chart" class="w-full h-[280px] mt-2 bg-white border-2 border-[#3f444a]"></div>
+        <p class="text-xs text-[#4b5157] mt-2">Bande grise-bleue : ce que Timestral prévoyait (8 cas sur 10 doivent y tomber). Trait noir : la mesure réelle. Losange rouge : mesure hors prévision.</p>
+      </details>
+      <details class="mt-1"><summary id="hypsSummary" class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center"></summary>
+        <div id="hyps" class="grid gap-2 md:grid-cols-2 mt-2"></div></details>
     </div>
-    <div class="pxbox p-3">
-      <h2 class="ttl text-sm mb-2">Enquête : ce qui a été vérifié</h2>
-      <div id="hyps" class="space-y-2"></div>
+    <div class="pxbox p-5">
+      <h3 class="ttl text-base mb-3">Que faire ?</h3>
+      <div id="rxs" class="space-y-4"></div>
     </div>
-  </aside>
+  </section>
 </main>
 
 <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#2b2f33] text-white text-sm px-4 py-3 border-2 border-black shadow-[4px_4px_0_#000] hidden"></div>
@@ -115,7 +115,7 @@ const HYP = { "validée": "✔ CONFIRMÉE", "non concluante": "? À VÉRIFIER", 
 const snapEl = document.getElementById("snapshot");
 const OFFLINE = !!snapEl;
 const ACK = new Set();
-let S = null, sel = null, chart = null;
+let S = null, sel = null, chart = null, view = "overview";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (v, u) => `${Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 2 })}${u ? " " + u : ""}`;
 const hhmm = t => t ? String(t).slice(11, 16) : "";
@@ -139,11 +139,15 @@ async function load() {
   if (S.empty) { $("empty").classList.remove("hidden"); $("app").classList.add("hidden"); $("emptyHint").textContent = S.hint; return; }
   $("empty").classList.add("hidden"); $("app").classList.remove("hidden");
   $("site").textContent = S.site;
-  if (!sel || !S.alerts.find(a => a.id === sel)) sel = S.alerts[0]?.id || null;
+  if (sel && !S.alerts.find(a => a.id === sel)) { sel = null; view = "overview"; }
   render();
 }
 
-function render() { renderStatus(); renderAlerts(); renderBacktest(); renderDetail(); renderDam(); renderFaceplates(); renderHyps(); }
+function render() {
+  renderStatus(); renderAlerts();
+  $("overview").classList.toggle("hidden", view !== "overview"); $("detail").classList.toggle("hidden", view !== "detail");
+  if (view === "overview") { renderBacktest(); renderDam(); renderFaceplates(); } else { renderDetail(); renderHyps(); }
+}
 
 function renderStatus() {
   const p1 = S.alerts.filter(a => a.severity === "critique").length, unack = S.alerts.filter(a => !ACK.has(a.id)).length;
@@ -173,9 +177,7 @@ function renderAlerts() {
 function renderBacktest() {
   const b = S.backtest;
   $("bt").innerHTML = b.coverage_pct == null ? "Pas de backtest mesuré." :
-    `<div class="font-mono"><span class="text-2xl font-bold">${b.coverage_pct} %</span></div>
-     <div>des mesures réelles tombent dans la bande annoncée à 80 %.</div>
-     <div class="text-xs text-[#4b5157] mt-1">${esc(b.source)}. ${b.coverage_pct < 80 ? "Le modèle est un peu trop sûr de lui : on l'affiche." : ""}</div>`;
+    `Fiabilité des prévisions : <b class="font-mono">${b.coverage_pct} %</b> des mesures réelles dans la bande annoncée à 80 % (${esc(b.source)}).`;
 }
 
 function sensorOf(tag) { return S.sensors.find(s => s.tag === tag); }
@@ -187,7 +189,7 @@ function renderDetail() {
     <div class="flex flex-wrap items-center gap-2 text-xs font-mono">${alarmIcon(a.severity, 22, !ACK.has(a.id))}
       <span class="font-bold">${a.severity === "critique" ? "PRIORITÉ 1" : "PRIORITÉ 2"}</span><span>${esc(a.tag)} · ${esc(a.label)}</span>
       <span class="text-[#4b5157]">depuis ${esc(a.since)} · ${a.points_outside}/${a.window} mesures hors prévision</span></div>
-    <h1 class="text-[28px] font-bold mt-2 leading-tight">${esc(a.title)}</h1>
+    <h1 class="text-[30px] font-bold mt-2 leading-tight">${esc(a.title)}</h1>
     <p class="mt-1 text-[#30353a]">${esc(a.explain)}</p>` : `<h1 class="text-xl font-semibold">Aucune alarme · ${esc(s.label)}</h1>`;
   const last = s.observed.length - 1;
   $("compare").innerHTML = `
@@ -235,7 +237,7 @@ function renderRx(a) {
   const list = a.proposals.map(id => S.proposals.find(p => p.id === id)).filter(Boolean)
     .sort((x, y) => (x.status === "blocked_by_critic") - (y.status === "blocked_by_critic"));
   if (!list.length) return `<p class="text-sm">Aucune action proposée pour cette alarme.</p>`;
-  return list.map(p => {
+  const card = (p, main) => {
     const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval", blocked = p.status === "blocked_by_critic";
     const senior = cr.verdict === "needs_senior";
     let sp = null; try { sp = p.setpoint ? JSON.parse(p.setpoint) : null; } catch (e) {}
@@ -244,29 +246,33 @@ function renderRx(a) {
     const rank = { Haute: 2, Moyenne: 1, Basse: 0 }[c.global];
     const parts = Object.entries(c.parts).map(([k, v]) => `<div class="flex gap-2 text-xs items-start"><span class="w-14 shrink-0">${k === "modele" ? "modèle" : k}</span>
       <span class="shrink-0">${gauge(v.rank)}</span><span class="w-16 shrink-0 font-semibold">${v.level}</span><span class="text-[#4b5157]">${esc(v.why)}</span></div>`).join("");
-    const also = p.sensors.filter(t => t !== a.tag);
     return `<article class="border-2 ${blocked ? "border-dashed border-[#8b9096] bg-[#e4e5e7]" : "border-[#3f444a] bg-white"} p-4">
-      <div class="flex flex-wrap items-start gap-2"><div class="font-bold text-[17px] leading-snug">${blocked ? "⛔ " : ""}${esc(ACTIONS[p.action_type] || p.action_type)}</div>
+      <div class="flex flex-wrap items-start gap-2"><div class="font-bold ${main ? "text-xl" : "text-base"} leading-snug">${blocked ? "⛔ " : ""}${esc(ACTIONS[p.action_type] || p.action_type)}</div>
         <span class="ml-auto font-mono text-[11px] font-bold border-2 border-[#3f444a] px-1.5 py-0.5 ${blocked ? "bg-[#3f444a] text-white" : ""}">${STATUS[p.status] || esc(p.status)}</span></div>
-      <div class="text-xs text-[#4b5157] mt-0.5">${esc(p.target)} · risque déclaré ${esc(p.risk_level)}${also.length ? ` · concerne aussi ${also.map(t => `<button class="font-mono underline" data-tag="${t}">${t}</button>`).join(" ")}` : ""}</div>
-      ${sp && sp.value != null ? `<div class="mt-3 inline-flex items-center gap-3 border-2 border-[#111] bg-[#f5f6f7] px-3 py-1.5"><span class="ttl text-xs">Consigne</span><span class="font-mono text-lg font-bold">${fmt(sp.current ?? "?")} → ${fmt(sp.value, sp.unit || "")}</span></div>` : ""}
-      <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm mt-3">
-        <dt class="font-semibold">Pourquoi</dt><dd>${esc(p.rationale)}</dd>
-        <dt class="font-semibold">Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
-        <dt class="font-semibold">Risques</dt><dd>${risks.length ? risks.join("<br>") : "Le critique n'a rien relevé (plage, runbook, preuves, retour arrière)."}</dd>
-        <dt class="font-semibold">Retour arrière</dt><dd>${esc(p.rollback) || "<b>AUCUN</b>"}</dd>
-      </dl>
-      <details class="mt-3"><summary class="cursor-pointer list-none flex flex-wrap items-center gap-2 text-sm min-h-[32px]">
-        <span class="font-semibold">Confiance</span>${gauge(rank)}<span class="font-bold">${c.global}</span>
-        <span class="text-xs text-[#4b5157]">limitée par le ${c.weakest === "modele" ? "modèle" : c.weakest} · détail ▾</span></summary>
-        <div class="mt-2 space-y-1.5">${parts}<div class="text-xs text-[#6b7177] pt-1 font-mono">critique : plage ${cr.range_ok ? "OK" : "HORS LIMITES"} · runbook ${cr.runbook_conformity} · preuves ${cr.evidence_grounded} · réversible ${cr.reversible ? "oui" : "non"}${cr.llm_judge != null ? ` · juge Mistral ${cr.llm_judge}` : ""}</div></div></details>
-      <div class="flex flex-wrap items-center gap-3 mt-4">
+      <div class="flex flex-wrap items-center gap-3 mt-2 text-sm">
+        ${sp && sp.value != null ? `<span class="inline-flex items-center gap-2 border-2 border-[#111] bg-[#f5f6f7] px-2 py-1"><span class="ttl text-xs">Consigne</span><span class="font-mono font-bold">${fmt(sp.current ?? "?")} → ${fmt(sp.value, sp.unit || "")}</span></span>` : ""}
+        <span class="inline-flex items-center gap-2">Confiance ${gauge(rank)} <b>${c.global}</b></span></div>
+      ${blocked ? `<p class="text-sm mt-2">${risks.join("<br>")}</p>` : ""}
+      <details class="mt-2"><summary class="cursor-pointer list-none text-sm underline min-h-[36px] flex items-center">Pourquoi, risques, retour arrière ▾</summary>
+        <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm mt-2">
+          <dt class="font-semibold">Pourquoi</dt><dd>${esc(p.rationale)}</dd>
+          <dt class="font-semibold">Effet attendu</dt><dd>${esc(p.expected_impact)}</dd>
+          <dt class="font-semibold">Risques</dt><dd>${risks.length ? risks.join("<br>") : "Le critique n'a rien relevé."}</dd>
+          <dt class="font-semibold">Retour arrière</dt><dd>${esc(p.rollback) || "<b>AUCUN</b>"}</dd>
+          <dt class="font-semibold">Confiance</dt><dd class="space-y-1.5">${parts}</dd>
+        </dl>
+        <div class="text-xs font-mono text-[#6b7177] mt-2">${p.trace_url ? `<a class="underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">trace Langfuse ↗</a>` : p.trace_id ? `trace ${esc(p.trace_id.slice(0, 8))}…` : ""}</div>
+      </details>
+      <div class="flex flex-wrap items-center gap-3 mt-3">
         ${pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="pxbtn px-5 bg-[#2b2f33] text-white font-semibold">${senior ? "Approuver (senior)" : "Approuver"}</button>
           <button data-act="escalate" data-id="${p.id}" class="pxbtn px-5 bg-[#eceef0] font-semibold">Escalader</button>
           <button data-act="reject" data-id="${p.id}" class="pxbtn px-5 bg-white font-semibold">Rejeter</button>`
           : `<span class="text-xs">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvée" : ""}</span>`}
-        <span class="ml-auto text-xs font-mono">${p.trace_url ? `<a class="underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">trace Langfuse ↗</a>` : p.trace_id ? `<span class="text-[#6b7177]">trace ${esc(p.trace_id.slice(0, 8))}…</span>` : ""}</span>
-      </div></article>`; }).join("");
+      </div></article>`; };
+  const order = { pending_approval: 0, approved_simulated: 1, rejected: 2, blocked_by_critic: 3 };
+  list.sort((x, y) => (order[x.status] ?? 9) - (order[y.status] ?? 9) || ({ Haute: 0, Moyenne: 1, Basse: 2 }[x.confidence.global] - { Haute: 0, Moyenne: 1, Basse: 2 }[y.confidence.global]));
+  const [first, ...rest] = list;
+  return card(first, true) + (rest.length ? `<details><summary class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center">Autres options (${rest.length}) ▾</summary><div class="space-y-3 mt-2">${rest.map(p => card(p, false)).join("")}</div></details>` : "");
 }
 
 /* Pixel-art synoptic: 80 x 44 grid, 4 px per pixel. Grey process, colour only for alarms. */
@@ -338,14 +344,17 @@ function renderFaceplates() {
 }
 
 function renderHyps() {
-  $("hyps").innerHTML = S.hypotheses.map(h => `<div class="border-2 ${h.status === "écartée" ? "border-[#b5b9be] text-[#6b7177]" : "border-[#3f444a] bg-white"} p-2.5">
+  const a = S.alerts.find(x => x.id === sel);
+  const hs = a ? a.hypotheses.map(i => S.hypotheses[i]) : S.hypotheses;
+  $("hypsSummary").textContent = `Pourquoi cette alarme : ${hs.filter(h => h.status === "validée").length} confirmée(s), ${hs.filter(h => h.status === "non concluante").length} à vérifier ▾`;
+  $("hyps").innerHTML = hs.map(h => `<div class="border-2 ${h.status === "écartée" ? "border-[#b5b9be] text-[#6b7177]" : "border-[#3f444a] bg-white"} p-2.5">
     <div class="font-mono text-[11px] font-bold">${HYP[h.status] || esc(h.status)}</div>
     <div class="text-sm font-semibold leading-snug mt-0.5">${esc(h.title)}</div>
     <div class="text-xs mt-1">${esc(h.evidence)}</div>
     <div class="mt-1">${h.sensors.map(t => `<button data-tag="${t}" class="font-mono text-[10px] px-1.5 py-0.5 mr-1 border border-[#3f444a] bg-[#eceef0] hover:bg-white">${t}</button>`).join("")}</div></div>`).join("");
 }
 
-function selectTag(tag) { const a = S.alerts.find(x => x.tag === tag); if (a) { sel = a.id; render(); } else toast(`${tag} : pas d'alarme, mesure dans la prévision.`); }
+function selectTag(tag) { const a = S.alerts.find(x => x.tag === tag); if (a) { sel = a.id; view = "detail"; render(); } else toast(`${tag} : pas d'alarme, mesure dans la prévision.`); }
 
 async function act(kind, id, senior) {
   const p = S.proposals.find(x => x.id === id);
@@ -375,13 +384,15 @@ async function runDemo() {
 window.runDemo = runDemo;
 
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-alert],[data-tag],[data-act],[data-ack]"); if (!b) return;
+  const b = e.target.closest("[data-alert],[data-tag],[data-act],[data-ack],[data-back]"); if (!b) return;
   if (b.dataset.ack) { ACK.add(b.dataset.ack); toast("Alarme acquittée : elle reste active tant que la mesure est hors prévision."); render(); }
-  else if (b.dataset.alert) { sel = b.dataset.alert; render(); }
+  else if (b.dataset.back) { view = "overview"; sel = null; render(); }
+  else if (b.dataset.alert) { sel = b.dataset.alert; view = "detail"; render(); window.scrollTo({ top: 0 }); }
   else if (b.dataset.act) act(b.dataset.act, b.dataset.id, b.dataset.senior === "true");
   else if (b.dataset.tag) selectTag(b.dataset.tag);
 });
 const ro = new ResizeObserver(() => chart && chart.resize()); ro.observe($("chart"));
+document.addEventListener("toggle", () => chart && chart.resize(), true);
 load();
 }
 </script>
