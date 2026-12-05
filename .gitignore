@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+.env.local
+PROFILE.md
+
+# Python / uv across sub-projects
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+**/.pytest_cache/
+
+# Local DBs, logs & large datasets
+**/data/
+**/*.db
+**/logs/
+datasets/*.csv
+datasets/*.parquet
+datasets/*.json
+!datasets/.gitkeep
