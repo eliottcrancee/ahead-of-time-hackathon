@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -12,7 +13,8 @@ from ahead_of_time_starter.agent import ForecastPrescribeAgent
 from ahead_of_time_starter.config import get_settings
 from ahead_of_time_starter.db import ClickHouseRepo
 from ahead_of_time_starter.forecaster import TimestralService
-from ahead_of_time_starter.observability import flush_traces, langfuse_status
+from ahead_of_time_starter.observability import flush_traces, langfuse_status, post_score
+from ahead_of_time_starter.operator_view import build_situation, load_attack_backtest, reset_cache
 
 app = FastAPI(
     title="Ahead of Time — Forecast, then Prescribe",
@@ -134,6 +136,71 @@ def decide(prescription_id: str, req: DecisionRequest) -> dict[str, Any]:
     finally:
         flush_traces()
     return res
+
+
+class EscalateRequest(BaseModel):
+    reviewer: str = "operator"
+    note: str = ""
+
+
+@app.get("/api/operator/situation")
+def operator_situation(source: str = "auto") -> dict[str, Any]:
+    """Operator screen JSON. auto = upstream live tables first (operator_live.py), local fixtures as fallback."""
+    from ahead_of_time_starter.operator_live import live_situation
+
+    if source in ("auto", "upstream"):
+        live = live_situation()
+        if live is not None:
+            live["attack_backtest"] = load_attack_backtest()
+            return live
+    sit = build_situation()
+    sit["source"] = "fixtures"
+    sit["attack_backtest"] = load_attack_backtest()
+    sit["source_detail"] = (
+        "données locales de démo (barrage simulé)"
+        + (" · upstream indisponible ou vide" if source in ("auto", "upstream") else "")
+    )
+    return sit
+
+
+@app.post("/api/operator/demo")
+def operator_demo(adversarial: bool = True) -> dict[str, Any]:
+    """Demo bootstrap: normal dam history -> injected attack -> read-only agents -> critic -> HITL queue."""
+    from ahead_of_time_starter.incident import DamIncidentPipeline, inject_incident, seed_dam
+
+    repo = ClickHouseRepo()
+    seed_dam(repo)
+    inject_incident(repo)
+    reset_cache()
+    try:
+        res = DamIncidentPipeline(repo=repo).run(adversarial=adversarial)
+    finally:
+        flush_traces()
+    return {"trace_id": res["trace_id"], "queued": len(res["prescriptions"]), "drafter_source": res["drafter_source"]}
+
+
+@app.post("/api/approvals/{prescription_id}/escalate")
+def escalate(prescription_id: str, req: EscalateRequest) -> dict[str, Any]:
+    """Escalate to a senior: status stays pending, the escalation lands on the same Langfuse trace."""
+    repo = ClickHouseRepo()
+    rx = repo.get_prescription(prescription_id)
+    if rx is None:
+        raise HTTPException(status_code=404, detail=f"Prescription {prescription_id!r} not found")
+    post_score(
+        name="human_escalation",
+        value=1.0,
+        data_type="BOOLEAN",
+        trace_id=rx.get("langfuse_trace_id") or "",
+        observation_id=rx.get("critic_observation_id") or "",
+        comment=f"{req.reviewer}: {req.note or 'escalated to senior operator'}",
+    )
+    flush_traces()
+    return {"id": prescription_id, "status": rx["status"], "escalated": True}
+
+
+@app.get("/operator", response_class=HTMLResponse)
+def operator_screen() -> str:
+    return (Path(__file__).parent / "operator.html").read_text(encoding="utf-8")
 
 
 @app.get("/", response_class=HTMLResponse)
