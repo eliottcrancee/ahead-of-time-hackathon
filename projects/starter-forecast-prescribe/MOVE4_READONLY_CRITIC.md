@@ -49,12 +49,12 @@ Teammates own `default.hai_23_05` on ClickHouse Cloud. The demo reads it, never 
 
 ```bash
 # once, as admin (already done 2026-12-05): GRANT SELECT ON default.hai_23_05 TO agent_ro;
-export CLICKHOUSE_MODE=chdb DAM_SOURCE=hai   # app tables (metrics_ts, runbook, prescriptions) stay local
-uv run ahead-of-time-starter dam-import-hai   # reads test1 22:01-22:57 (10 s buckets) as agent_ro
+export CLICKHOUSE_MODE=chdb DAM_SOURCE=hai CLICKHOUSE_PORT=443   # 8443 is blocked on venue Wi-Fi; app tables (metrics_ts, runbook, prescriptions) stay local
+uv run ahead-of-time-starter dam-import-hai   # reads test1 21:52:20-22:48:20 (10 s buckets) as agent_ro
 uv run ahead-of-time-starter dam-run --adversarial
 ```
 
 Mapping: level = `P1_LIT01`, gate 1 = `P1_PCV01Z` (valve forced open by the labelled 22:47 attack), outflow = `P1_FT03`.
-The last 8 points of the window are all labelled attacks. `DAM_SOURCE=hai` swaps the level/outflow bounds to HAI's normal range.
+Only the last 8 points (80 s) are the labelled attack, so the forecast context is clean (previous attack ends 21:39). `DAM_SOURCE=hai` swaps the level/outflow bounds to HAI's normal range.
 Series ids and units keep the dam names (m, m3/s) for the story; values are HAI's raw scale.
 To show engine-level refusal on the cloud too: `CLICKHOUSE_MODE=cloud uv run ahead-of-time-starter ro-check`.

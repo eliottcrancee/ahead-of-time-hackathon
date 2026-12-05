@@ -121,7 +121,7 @@ HAI_SENSORS = {
     "dam-outflow-m3s": "P1_FT03",  # flow
 }
 HAI_DEFAULT_SPLIT = "test1"
-HAI_DEFAULT_END = "2022-08-12 22:57:00"  # 10-min labelled attack starts 22:47:01; history before is clean
+HAI_DEFAULT_END = "2022-08-12 22:48:20"  # attack starts 22:47:01: last WINDOW=8 buckets (80 s) = attack, history before is clean
 HAI_BUCKET_S = 10
 
 
