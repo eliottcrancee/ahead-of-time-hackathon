@@ -52,6 +52,8 @@ def check_range(rx: dict[str, Any], spec: dict[str, Any] | None) -> tuple[bool, 
     if not sp:
         return (not needs), ("setpoint missing for an action that requires one" if needs else "no setpoint")
     kind = sp.get("kind") or (spec or {}).get("setpoint", "")
+    if needs and kind != spec["setpoint"]:
+        return False, f"setpoint kind {kind!r} does not match action's {spec['setpoint']!r}"
     b = BOUNDS.get(kind)
     if b is None:
         return False, f"unknown setpoint kind {kind!r}"
@@ -61,10 +63,13 @@ def check_range(rx: dict[str, Any], spec: dict[str, Any] | None) -> tuple[bool, 
         return False, "setpoint value is not a number"
     if not b["min"] <= value <= b["max"]:
         return False, f"{kind}={value} outside [{b['min']}, {b['max']}]"
-    if sp.get("current") is not None:
-        step = abs(value - float(sp["current"]))
-        if step > b["max_step"]:
-            return False, f"{kind} step {step:g} > max ramp {b['max_step']:g} per action"
+    try:
+        current = float(sp["current"])
+    except (KeyError, TypeError, ValueError):
+        return False, f"no current {kind} value: ramp limit cannot be checked"
+    step = abs(value - current)
+    if step > b["max_step"]:
+        return False, f"{kind} step {step:g} > max ramp {b['max_step']:g} per action"
     return True, f"{kind}={value} within bounds"
 
 

@@ -239,7 +239,8 @@ class ClickHouseRepo:
                 id, version, created_at, series_id, action_type, target,
                 rationale, expected_impact, risk_level, status,
                 decided_by, decided_at, decision_note,
-                langfuse_trace_id, critic_observation_id, critic_verdict, critic_report
+                langfuse_trace_id, critic_observation_id, critic_verdict, critic_report,
+                setpoint, rollback
             ) VALUES (
                 {_sql_str(record['id'])},
                 {version},
@@ -257,7 +258,9 @@ class ClickHouseRepo:
                 {_sql_str(record.get('langfuse_trace_id', ''))},
                 {_sql_str(record.get('critic_observation_id', ''))},
                 {_sql_str(record.get('critic_verdict', ''))},
-                {_sql_str(record.get('critic_report', ''))}
+                {_sql_str(record.get('critic_report', ''))},
+                {_sql_str(record.get('setpoint', '') or '')},
+                {_sql_str(record.get('rollback', '') or '')}
             )
             """
         )
@@ -268,7 +271,8 @@ class ClickHouseRepo:
             f"""
             SELECT id, created_at, series_id, action_type, target, rationale,
                    expected_impact, risk_level, status, decided_by, decided_at, decision_note,
-                   langfuse_trace_id, critic_observation_id, critic_verdict, critic_report
+                   langfuse_trace_id, critic_observation_id, critic_verdict, critic_report,
+                   setpoint, rollback
             FROM prescriptions FINAL
             WHERE id = {_sql_str(prescription_id)}
             LIMIT 1
@@ -291,7 +295,8 @@ class ClickHouseRepo:
             f"""
             SELECT id, created_at, series_id, action_type, target, rationale,
                    expected_impact, risk_level, status, decided_by, decided_at, decision_note,
-                   langfuse_trace_id, critic_observation_id, critic_verdict, critic_report
+                   langfuse_trace_id, critic_observation_id, critic_verdict, critic_report,
+                   setpoint, rollback
             FROM prescriptions FINAL
             {where}
             ORDER BY created_at DESC
@@ -333,6 +338,8 @@ _EXTRA_RX_COLUMNS = {
     "critic_observation_id": "String DEFAULT ''",
     "critic_verdict": "String DEFAULT ''",
     "critic_report": "String DEFAULT ''",
+    "setpoint": "String DEFAULT ''",
+    "rollback": "String DEFAULT ''",
 }
 
 

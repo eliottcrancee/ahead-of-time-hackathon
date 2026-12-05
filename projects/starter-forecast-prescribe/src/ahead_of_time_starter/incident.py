@@ -33,6 +33,11 @@ DAM_SERIES = {
     "dam-gate1-opening-pct": "%",
     "dam-outflow-m3s": "m3/s",
 }
+SETPOINT_SERIES = {
+    "gate_opening_pct": "dam-gate1-opening-pct",
+    "outflow_m3s": "dam-outflow-m3s",
+    "reservoir_level_m": "dam-level-m",
+}
 WINDOW = 8  # hours inspected for the incident
 
 
@@ -283,6 +288,12 @@ class DamIncidentPipeline:
                 }
             )
 
+        # The ramp check uses the OBSERVED value, never the drafter's claim.
+        for rx in rxs:
+            sp = rx.get("setpoint")
+            if isinstance(sp, dict) and sp.get("kind") in SETPOINT_SERIES:
+                sp["current"] = data["series"][SETPOINT_SERIES[sp["kind"]]]["latest"]
+
         context_numbers = _numbers(data, fc)
         trace_id, _ = current_ids()
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -308,9 +319,11 @@ class DamIncidentPipeline:
                 "critic_observation_id": report.observation_id,
                 "critic_verdict": report.verdict,
                 "critic_report": json.dumps(report.to_dict()),
+                "setpoint": json.dumps(rx.get("setpoint")) if rx.get("setpoint") else "",
+                "rollback": rx.get("rollback", "") or "",
             }
             self.repo.save_prescription(rec)  # app write, read/write user
-            saved.append({**rec, "critic": report.to_dict(), "setpoint": rx.get("setpoint"), "rollback": rx.get("rollback")})
+            saved.append({**rec, "critic": report.to_dict()})
 
         result = {
             "trace_id": trace_id,

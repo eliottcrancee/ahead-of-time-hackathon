@@ -62,6 +62,10 @@ def test_critic_checks() -> None:
     assert ok
     ok, why = check_range({"setpoint": {"kind": "gate_opening_pct", "current": 40, "value": 80}}, None)
     assert not ok and "ramp" in why
+    spec = {"setpoint": "gate_opening_pct"}
+    assert not check_range({"setpoint": {"kind": "outflow_m3s", "current": 100, "value": 200}}, spec)[0]
+    assert not check_range({"setpoint": {"kind": "gate_opening_pct", "value": 100}}, spec)[0]
+    assert not check_range({}, spec)[0]
     assert check_runbook({"action_type": "open_spillway_gate", "runbook_id": "RB-03"})[0] == 1.0
     assert check_runbook({"action_type": "open_spillway_gate", "runbook_id": "RB-01"})[0] == 0.5
     assert check_runbook({"action_type": "blow_up_dam", "runbook_id": "RB-01"})[0] == 0.0
@@ -89,3 +93,6 @@ def test_dam_incident_end_to_end(repo, tmp_path) -> None:
     done = agent.decide(prescription_id=by_action["switch_to_redundant_sensor"]["id"], approve=True, reviewer="joe")
     assert done["status"] == "approved_simulated"
     assert done["critic_verdict"] == "pass"
+    blocked = repo.get_prescription(by_action["open_spillway_gate"]["id"])
+    assert '"value": 95.0' in blocked["setpoint"]
+    assert repo.get_prescription(by_action["switch_to_redundant_sensor"]["id"])["rollback"]
