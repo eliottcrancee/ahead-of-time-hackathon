@@ -1,7 +1,7 @@
 # Guide — Hackathon Mistral × ClickHouse : *Ahead of Time*
 
 **Date :** Samedi 5 décembre 2026 — Albert School / Eugenia School, 18 rue de Paradis, Paris  
-**Projet :** `projects/amont/` — Dataset **`HAI 23.05`** (1 407 301 lignes, 86 capteurs P1/P2/P3/P4 à 1 Hz, 52 attaques labellisées)
+**Projet :** `projects/amont/` — Dataset **`HAI 23.05`** (1 180 800 lignes à 1 Hz, 86 capteurs P1/P2/P3/P4, 52 attaques labellisées)
 
 ---
 
