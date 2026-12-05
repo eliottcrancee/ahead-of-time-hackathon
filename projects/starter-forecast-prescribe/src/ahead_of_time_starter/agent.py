@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from ahead_of_time_starter.config import Settings, get_settings
 from ahead_of_time_starter.db import ClickHouseRepo
 from ahead_of_time_starter.forecaster import TimestralService
-from ahead_of_time_starter.observability import observe, record_generation, record_span
+from ahead_of_time_starter.observability import observe, post_score, record_generation, record_span
 
 
 class PrescriptionProposal(BaseModel):
@@ -197,18 +197,26 @@ class ForecastPrescribeAgent:
         approve: bool,
         reviewer: str = "operator",
         note: str = "",
+        senior: bool = False,
     ) -> dict[str, Any]:
         existing = self.repo.get_prescription(prescription_id)
         if existing is None:
             raise ValueError(f"Prescription {prescription_id!r} not found")
+        verdict = existing.get("critic_verdict") or ""
+        if approve and verdict == "block":
+            raise PermissionError(f"Prescription {prescription_id!r} was blocked by the critic and cannot be approved")
         if existing["status"] != "pending_approval":
             raise ValueError(
                 f"Prescription {prescription_id!r} already decided with status={existing['status']!r}"
             )
 
+        if approve and verdict == "needs_senior" and not senior:
+            raise PermissionError(f"Prescription {prescription_id!r} needs a senior operator's approval")
+
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        # In production this is where the real webhook / actuator runs AFTER human confirmation
-        new_status = "executed" if approve else "rejected"
+        # Nothing touches the real world: approval is recorded, execution is simulated.
+        # In production this is where the real webhook / actuator runs AFTER human confirmation.
+        new_status = "approved_simulated" if approve else "rejected"
         updated = {
             **existing,
             "status": new_status,
@@ -217,7 +225,27 @@ class ForecastPrescribeAgent:
             "decision_note": note or ("Approved by human operator" if approve else "Rejected by human operator"),
         }
         self.repo.save_prescription(updated)
-        record_span(output_data={"id": prescription_id, "status": new_status, "reviewer": reviewer})
+        # The human decision lands on the SAME Langfuse trace as the agents and the critic.
+        trace_id = existing.get("langfuse_trace_id") or ""
+        obs_id = existing.get("critic_observation_id") or ""
+        post_score(
+            name="human_approval",
+            value=1.0 if approve else 0.0,
+            data_type="BOOLEAN",
+            trace_id=trace_id,
+            observation_id=obs_id,
+            comment=f"{reviewer}{' (senior)' if senior else ''}: {updated['decision_note']}",
+            metadata={"prescription_id": prescription_id, "reviewer": reviewer, "senior": senior},
+        )
+        if verdict == "pass":
+            post_score(
+                name="human_critic_agreement",
+                value=1.0 if approve else 0.0,
+                data_type="BOOLEAN",
+                trace_id=trace_id,
+                observation_id=obs_id,
+            )
+        record_span(output_data={"id": prescription_id, "status": new_status, "reviewer": reviewer, "trace_id": trace_id})
         return updated
 
 

@@ -42,6 +42,7 @@ class DecisionRequest(BaseModel):
     approve: bool
     reviewer: str = "operator"
     note: str = ""
+    senior: bool = False
 
 
 @app.get("/api/health")
@@ -124,7 +125,10 @@ def decide(prescription_id: str, req: DecisionRequest) -> dict[str, Any]:
             approve=req.approve,
             reviewer=req.reviewer,
             note=req.note,
+            senior=req.senior,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     finally:
