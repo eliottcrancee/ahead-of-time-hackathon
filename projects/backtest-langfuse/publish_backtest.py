@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = ["langfuse==5.3.0"]
-# ///
 """Publish the Timestral backtest (HAI 23.05 test1) to Langfuse, without recomputing it.
 
 Reads `projects/amont/results/backtest_results.json` (written by Eliott's
@@ -21,7 +17,7 @@ skipped (pass --force to add a new run with a timestamp suffix instead).
 Nothing existing is ever deleted or modified.
 
 Usage (credentials from LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL):
-    uv run projects/backtest-langfuse/publish_backtest.py [--dry-run] [--force]
+    cd projects/backtest-langfuse && uv run python publish_backtest.py [--dry-run] [--force]
 """
 
 from __future__ import annotations

@@ -4,8 +4,10 @@ Publie dans Langfuse le backtest déjà calculé par `projects/amont/backtest_ti
 (fichier `projects/amont/results/backtest_results.json`). Rien n'est recalculé.
 
 ```bash
-uv run projects/backtest-langfuse/publish_backtest.py --dry-run   # aperçu
-uv run projects/backtest-langfuse/publish_backtest.py             # publication
+cd projects/backtest-langfuse
+uv sync
+uv run python publish_backtest.py --dry-run   # aperçu
+uv run python publish_backtest.py             # publication
 ```
 
 Ce qui est créé :
