@@ -87,11 +87,11 @@
         <div id="chart" class="w-full h-[280px] mt-2 bg-white border-2 border-[#3f444a]"></div>
         <p class="text-xs text-[#4b5157] mt-2">Bande grise-bleue : ce que Timestral prévoyait (8 cas sur 10 doivent y tomber). Trait noir : la mesure réelle. Losange rouge : mesure hors prévision.</p>
       </details>
-      <details class="mt-1"><summary id="hypsSummary" class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center"></summary>
+      <details class="mt-1" open><summary id="hypsSummary" class="cursor-pointer list-none text-sm font-semibold min-h-[40px] flex items-center"></summary>
         <div id="hyps" class="grid gap-2 md:grid-cols-2 mt-2"></div></details>
     </div>
     <div class="pxbox p-5">
-      <h3 class="ttl text-base mb-3">Que faire ?</h3>
+      <div class="flex flex-wrap items-center gap-4 mb-3"><h3 class="ttl text-base">Que faire ?</h3><div id="steps3"></div></div>
       <div id="rxs" class="space-y-4"></div>
     </div>
   </section>
@@ -134,6 +134,34 @@ function alarmIcon(sev, size = 18, blink = false) {
 $("legendP1").innerHTML = alarmIcon("critique", 14) + "P1 urgent";
 $("legendP2").innerHTML = alarmIcon("attention", 14) + "P2 à surveiller";
 
+/* Visual helpers: one bullet gauge everywhere = forecast band (blue-grey) + real value (black marker). */
+function bar(s, h = "h-5") {
+  const i = s.observed.length - 1, lo = s.q10[i], hi = s.q90[i], v = s.observed[i];
+  let mn = Math.min(lo, v), mx = Math.max(hi, v); const pad = (mx - mn) * 0.15 || 1; mn -= pad; mx += pad;
+  const pos = x => ((x - mn) / (mx - mn) * 100).toFixed(1), out = v < lo || v > hi;
+  return `<div class="relative ${h} bg-[#d3d6d9] border-2 border-[#3f444a]">
+    <div class="absolute inset-y-0 bg-[#8aa1b4] border-x-2 border-dashed border-pred" style="left:${pos(lo)}%;width:${Math.max(1, pos(hi) - pos(lo))}%"></div>
+    <div class="absolute -inset-y-1 w-[5px] ${out ? "bg-p1" : "bg-[#111]"} border border-[#111]" style="left:calc(${pos(v)}% - 2px)"></div></div>`;
+}
+const ICON = {
+  sensor: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M2 2h12v12H2z" fill="none" stroke="#111" stroke-width="2"/><path d="M5 10h2V6h2v6h2V4" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  gate: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M1 2h3v12H1zM12 2h3v12h-3z" fill="#3f444a"/><path d="M4 9h8v5H4z" fill="#111"/><path d="M6 5h4M8 3v4" stroke="#111" stroke-width="2"/></svg>',
+  switch: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  shield: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z" fill="none" stroke="#111" stroke-width="2"/><path d="M5 8l2 2 4-4" stroke="#111" stroke-width="2" fill="none"/></svg>',
+  water: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M8 1L3 9a5 5 0 0010 0z" fill="#8aa1b4" stroke="#111" stroke-width="1.5"/></svg>',
+  phone: '<svg viewBox="0 0 16 16" class="crisp w-6 h-6"><path d="M3 1h4l1 4-2 1c1 2 2 3 4 4l1-2 4 1v4c-7 1-13-5-12-12z" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  ok: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M2 8l4 4 8-8" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  up: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M8 2v12M3 7l5-5 5 5" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  no: '<svg viewBox="0 0 16 16" class="crisp w-5 h-5"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  undo: '<svg viewBox="0 0 16 16" class="crisp w-4 h-4 inline"><path d="M5 2L1 6l4 4M1 6h9a4 4 0 010 8H6" fill="none" stroke="#111" stroke-width="2"/></svg>',
+  warn: '<svg viewBox="0 0 16 16" class="crisp w-4 h-4 inline"><path d="M8 1l7 14H1z" fill="#f2b705" stroke="#111"/><path d="M8 6v4M8 12v1" stroke="#111" stroke-width="2"/></svg>',
+};
+const ACT_ICON = t => /sensor|reading/.test(t) ? ICON.switch : /gate|spillway/.test(t) ? ICON.gate : /isolate|freeze|scada/.test(t) ? ICON.shield : /outflow|turbine/.test(t) ? ICON.water : /alert/.test(t) ? ICON.phone : ICON.shield;
+function steps(n) {
+  return `<ol class="flex items-center gap-2 text-xs font-semibold">${["Constater", "Comprendre", "Décider"].map((t, i) =>
+    `<li class="flex items-center gap-1.5 ${i + 1 <= n ? "" : "opacity-40"}"><span class="w-6 h-6 grid place-items-center border-2 border-[#111] ${i + 1 === n ? "bg-[#111] text-white" : "bg-white"} font-mono">${i + 1}</span>${t}</li>${i < 2 ? '<span class="w-6 h-[2px] bg-[#3f444a]"></span>' : ""}`).join("")}</ol>`;
+}
+
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), 4000); }
 
 async function load() {
@@ -175,8 +203,8 @@ function renderAlerts() {
           <span class="font-bold">${esc(hhmm(a.since))}</span><span>${esc(a.tag)}</span>
           <span class="ml-auto ${acked ? "text-[#6b7177]" : "font-bold"}">${acked ? "ACQUITTÉE" : "NON ACQUITTÉE"}</span></div>
         <div class="font-semibold mt-1.5 leading-snug">${esc(a.title)}</div>
-        <div class="text-xs mt-1 font-mono"><b>RÉEL ${fmt(a.observed, a.unit)}</b> · <span class="text-pred">PRÉVU ${fmt(a.predicted.q10)}…${fmt(a.predicted.q90, a.unit)}</span></div>
-        ${open ? `<div class="text-xs mt-1">${open} action(s) proposée(s)</div>` : ""}
+        <div class="mt-2">${bar(sensorOf(a.tag), "h-4")}</div>
+        <div class="flex justify-between text-[11px] font-mono mt-1"><b>${fmt(a.observed, a.unit)}</b>${open ? `<span class="flex items-center gap-1">${ICON.ok.replace("w-5 h-5", "w-3 h-3")} ${open} à décider</span>` : ""}</div>
       </button>
       ${acked ? "" : `<button data-ack="${a.id}" class="w-full border-t-2 border-[#8b9096] py-2 text-xs font-semibold hover:bg-[#e2e4e6] min-h-[44px]">Acquitter</button>`}
     </div>`; }).join("") : `<div class="text-sm">Aucune alarme.</div>`;
@@ -203,12 +231,12 @@ function sensorOf(tag) { return S.sensors.find(s => s.tag === tag); }
 function renderDetail() {
   const a = S.alerts.find(x => x.id === sel);
   const s = a ? sensorOf(a.tag) : S.sensors[1];
-  $("alertHead").innerHTML = a ? `
+  $("alertHead").innerHTML = a ? `<div class="mb-3">${steps(1)}</div>
     <div class="flex flex-wrap items-center gap-2 text-xs font-mono">${alarmIcon(a.severity, 22, !ACK.has(a.id))}
       <span class="font-bold">${a.severity === "critique" ? "PRIORITÉ 1" : "PRIORITÉ 2"}</span><span>${esc(a.tag)} · ${esc(a.label)}</span>
       <span class="text-[#4b5157]">depuis ${esc(a.since)} · ${a.points_outside}/${a.window} mesures hors prévision</span></div>
     <h1 class="text-[30px] font-bold mt-2 leading-tight">${esc(a.title)}</h1>
-    <p class="mt-1 text-[#30353a]">${esc(a.explain)}</p>` : `<h1 class="text-xl font-semibold">Aucune alarme · ${esc(s.label)}</h1>`;
+` : `<h1 class="text-xl font-semibold">Aucune alarme · ${esc(s.label)}</h1>`;
   const last = s.observed.length - 1;
   $("compare").innerHTML = `
     <div class="border-[3px] border-[#111] bg-white p-3"><div class="ttl text-xs">Mesure réelle · capteur</div>
@@ -216,9 +244,11 @@ function renderDetail() {
       <div class="text-xs mt-1">${esc(s.ts_window?.[last] || "")}${s.flatline ? ` · <b>identique depuis ${s.window} h</b>` : ""}</div></div>
     <div class="border-[3px] border-dashed border-pred bg-[#e3e9ee] p-3"><div class="ttl text-xs text-pred">Prévision Timestral · modèle</div>
       <div class="font-mono text-4xl font-bold text-pred mt-1">${fmt(s.q10[last])}…${fmt(s.q90[last], s.unit)}</div>
-      <div class="text-xs mt-1">valeur la plus probable ${fmt(s.q50[last], s.unit)} · calculée avant la fenêtre</div></div>`;
+      <div class="text-xs mt-1">valeur la plus probable ${fmt(s.q50[last], s.unit)}</div></div>
+    <div class="sm:col-span-2">${bar(s, "h-8")}<div class="flex justify-between text-[11px] font-mono mt-1"><span>▮ bleu = prévu</span><span>${(s.observed[last] < s.q10[last] || s.observed[last] > s.q90[last]) ? "▌ rouge = réel, HORS prévision" : "▌ noir = réel, dans la prévision"}</span></div></div>`;
   drawChart(s);
   $("rxs").innerHTML = renderRx(a);
+  $("steps3").innerHTML = steps(3);
 }
 
 function drawChart(s) {
@@ -254,7 +284,8 @@ function renderRx(a) {
   if (!a) return `<p class="text-sm">Pas d'alarme, donc pas d'action proposée.</p>`;
   const list = a.proposals.map(id => S.proposals.find(p => p.id === id)).filter(Boolean)
     .sort((x, y) => (x.status === "blocked_by_critic") - (y.status === "blocked_by_critic"));
-  if (!list.length) return `<p class="text-sm">Aucune action proposée pour cette alarme.</p>`;
+  if (!list.length) return `<p class="text-sm">Aucune action proposée pour cette alarme.</p>` + (S.source === "upstream"
+    ? `<p class="text-xs text-[#4b5157] mt-1">Les prescriptions Mistral de l'upstream arrivent dans la table prescriptions, vide pour l'instant. Pour voir le parcours complet, choisissez la source « fixtures locales » en haut.</p>` : "");
   const card = (p, main) => {
     const c = p.confidence, cr = p.critic, pending = p.status === "pending_approval", blocked = p.status === "blocked_by_critic";
     const senior = cr.verdict === "needs_senior";
@@ -265,11 +296,13 @@ function renderRx(a) {
     const parts = Object.entries(c.parts).map(([k, v]) => `<div class="flex gap-2 text-xs items-start"><span class="w-14 shrink-0">${k === "modele" ? "modèle" : k}</span>
       <span class="shrink-0">${gauge(v.rank)}</span><span class="w-16 shrink-0 font-semibold">${v.level}</span><span class="text-[#4b5157]">${esc(v.why)}</span></div>`).join("");
     return `<article class="border-2 ${blocked ? "border-dashed border-[#8b9096] bg-[#e4e5e7]" : "border-[#3f444a] bg-white"} p-4">
-      <div class="flex flex-wrap items-start gap-2"><div class="font-bold ${main ? "text-xl" : "text-base"} leading-snug">${blocked ? "⛔ " : ""}${esc(ACTIONS[p.action_type] || p.action_type)}</div>
+      <div class="flex flex-wrap items-start gap-3"><span class="shrink-0 w-11 h-11 grid place-items-center border-2 border-[#111] ${blocked ? "bg-[#c9ccd0]" : "bg-[#eceef0]"}">${ACT_ICON(p.action_type)}</span><div class="font-bold ${main ? "text-xl" : "text-base"} leading-snug self-center">${blocked ? "⛔ " : ""}${esc(ACTIONS[p.action_type] || p.action_type)}</div>
         <span class="ml-auto font-mono text-[11px] font-bold border-2 border-[#3f444a] px-1.5 py-0.5 ${blocked ? "bg-[#3f444a] text-white" : ""}">${STATUS[p.status] || esc(p.status)}</span></div>
       <div class="flex flex-wrap items-center gap-3 mt-2 text-sm">
         ${sp && sp.value != null ? `<span class="inline-flex items-center gap-2 border-2 border-[#111] bg-[#f5f6f7] px-2 py-1"><span class="ttl text-xs">Consigne</span><span class="font-mono font-bold">${fmt(sp.current ?? "?")} → ${fmt(sp.value, sp.unit || "")}</span></span>` : ""}
-        <span class="inline-flex items-center gap-2">Confiance ${gauge(rank)} <b>${c.global}</b></span></div>
+        <span class="inline-flex items-center gap-2 border-2 border-[#3f444a] px-2 py-1">Confiance ${gauge(rank)} <b>${c.global}</b></span>
+        <span class="inline-flex items-center gap-1 border-2 border-[#3f444a] px-2 py-1">${p.rollback ? ICON.undo + " réversible" : ICON.warn + " sans retour arrière"}</span>
+        ${risks.length ? `<span class="inline-flex items-center gap-1 border-2 border-[#3f444a] px-2 py-1">${ICON.warn} ${risks.length} point(s) du critique</span>` : `<span class="inline-flex items-center gap-1 border-2 border-[#3f444a] px-2 py-1">${ICON.ok.replace("w-5 h-5", "w-4 h-4")} critique OK</span>`}</div>
       ${blocked ? `<p class="text-sm mt-2">${risks.join("<br>")}</p>` : ""}
       <details class="mt-2"><summary class="cursor-pointer list-none text-sm underline min-h-[36px] flex items-center">Pourquoi, risques, retour arrière ▾</summary>
         <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm mt-2">
@@ -282,9 +315,9 @@ function renderRx(a) {
         <div class="text-xs font-mono text-[#6b7177] mt-2">${p.trace_url ? `<a class="underline" target="_blank" rel="noopener" href="${esc(p.trace_url)}">trace Langfuse ↗</a>` : p.trace_id ? `trace ${esc(p.trace_id.slice(0, 8))}…` : ""}</div>
       </details>
       <div class="flex flex-wrap items-center gap-3 mt-3">
-        ${p.readonly ? `<span class="text-xs">Décision non branchée : pas encore de journal d'approbation dans ClickHouse (droit d'écriture à décider).</span>` : pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="pxbtn px-5 bg-[#2b2f33] text-white font-semibold">${senior ? "Approuver (senior)" : "Approuver"}</button>
-          <button data-act="escalate" data-id="${p.id}" class="pxbtn px-5 bg-[#eceef0] font-semibold">Escalader</button>
-          <button data-act="reject" data-id="${p.id}" class="pxbtn px-5 bg-white font-semibold">Rejeter</button>`
+        ${p.readonly ? `<span class="text-xs">Décision non branchée : pas encore de journal d'approbation dans ClickHouse (droit d'écriture à décider).</span>` : pending ? `<button data-act="approve" data-id="${p.id}" data-senior="${senior}" class="pxbtn px-5 bg-[#2b2f33] text-white font-semibold inline-flex items-center gap-2">${ICON.ok}${senior ? "Approuver (senior)" : "Approuver"}</button>
+          <button data-act="escalate" data-id="${p.id}" class="pxbtn px-5 bg-[#eceef0] font-semibold inline-flex items-center gap-2">${ICON.up}Escalader</button>
+          <button data-act="reject" data-id="${p.id}" class="pxbtn px-5 bg-white font-semibold inline-flex items-center gap-2">${ICON.no}Rejeter</button>`
           : `<span class="text-xs">Décidé par ${esc(p.decided_by)}${blocked ? " : ne peut pas être approuvée" : ""}</span>`}
       </div></article>`; };
   const order = { pending_approval: 0, approved_simulated: 1, rejected: 2, blocked_by_critic: 3 };
@@ -366,8 +399,8 @@ function renderHyps() {
   const hs = a ? a.hypotheses.map(i => S.hypotheses[i]) : S.hypotheses;
   $("hypsSummary").textContent = `Pourquoi cette alarme : ${hs.filter(h => h.status === "validée").length} confirmée(s), ${hs.filter(h => h.status === "non concluante").length} à vérifier ▾`;
   $("hyps").innerHTML = hs.map(h => `<div class="border-2 ${h.status === "écartée" ? "border-[#b5b9be] text-[#6b7177]" : "border-[#3f444a] bg-white"} p-2.5">
-    <div class="font-mono text-[11px] font-bold">${HYP[h.status] || esc(h.status)}</div>
-    <div class="text-sm font-semibold leading-snug mt-0.5">${esc(h.title)}</div>
+    <div class="flex items-center gap-2"><span class="shrink-0 w-7 h-7 grid place-items-center border-2 border-[#111] font-mono font-bold ${h.status === "validée" ? "bg-[#111] text-white" : h.status === "écartée" ? "bg-white text-[#8b9096]" : "bg-[#f2b705]"}">${h.status === "validée" ? "✔" : h.status === "écartée" ? "✘" : "?"}</span>
+    <div class="text-sm font-semibold leading-snug">${esc(h.title)}</div></div>
     <div class="text-xs mt-1">${esc(h.evidence)}</div>
     <div class="mt-1">${h.sensors.map(t => `<button data-tag="${t}" class="font-mono text-[10px] px-1.5 py-0.5 mr-1 border border-[#3f444a] bg-[#eceef0] hover:bg-white">${t}</button>`).join("")}</div></div>`).join("");
 }

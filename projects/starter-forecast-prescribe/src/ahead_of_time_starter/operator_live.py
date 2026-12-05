@@ -194,8 +194,8 @@ def live_situation(settings: Settings | None = None, fetch: Any = fetch_live) ->
     sensors = data["sensors"]
     alerts, hyps = [], []
     for s in sensors:
-        if s["state"] == "normal":
-            continue
+        if s["state"] != "anomalie" and not s["extreme"]:
+            continue  # ISA-18.2: no nuisance alarm for a single point just outside q10-q90
         sev = "critique" if s["extreme"] else "attention"  # P1 only beyond q01-q99
         hyps.append({
             "title": f"{s['label']} : la mesure sort de la prévision",
