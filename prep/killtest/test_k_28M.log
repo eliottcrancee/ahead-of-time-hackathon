@@ -1,0 +1,151 @@
+series=9 hours=717 last=2026-12-04 21:00:00+00:00 load=0s
+Fetching 2 files:   0%|          | 0/2 [00:00<?, ?it/s]Fetching 2 files: 100%|██████████| 2/2 [00:00<00:00, 62.30it/s]
+forecasts done origins=693 24s on cuda
+{
+ "checkpoint": "mistralai/Timestral-28M@49b26409ac87b5935539a5d8ffe7f397b720db47",
+ "verdict": "MEURT",
+ "survival_all": {
+  "N": 9,
+  "stations": [
+   "V100001002",
+   "V102002001",
+   "V126402401",
+   "V231000201",
+   "V271201001",
+   "K060001001",
+   "K069001001",
+   "K091001012",
+   "K091001010"
+  ],
+  "median_ratio_vs_P": 0.9744822608615555,
+  "T_wins_vs_P": 6,
+  "median_ratio_vs_L24": 0.36159369748188963,
+  "T_wins_vs_L24": 9,
+  "median_ratio_vs_MH7": 0.16516991641229864,
+  "T_wins_vs_MH7": 9,
+  "median_ratio_vs_S7": 0.12226205300474378,
+  "T_wins_vs_S7": 9,
+  "verdict": "MEURT"
+ },
+ "survival_by_group": {
+  "genissiat": {
+   "N": 3,
+   "stations": [
+    "V100001002",
+    "V102002001",
+    "V126402401"
+   ],
+   "median_ratio_vs_P": 0.8857817279133029,
+   "T_wins_vs_P": 3,
+   "median_ratio_vs_L24": 0.43141290640833035,
+   "T_wins_vs_L24": 3,
+   "median_ratio_vs_MH7": 0.21465333060433986,
+   "T_wins_vs_MH7": 3,
+   "median_ratio_vs_S7": 0.11982462161343149,
+   "T_wins_vs_S7": 3,
+   "verdict": "SURVIT"
+  },
+  "vouglans": {
+   "N": 2,
+   "stations": [
+    "V231000201",
+    "V271201001"
+   ],
+   "median_ratio_vs_P": 0.8107546365973316,
+   "T_wins_vs_P": 2,
+   "median_ratio_vs_L24": 0.1667844498331269,
+   "T_wins_vs_L24": 2,
+   "median_ratio_vs_MH7": 0.10718646059905682,
+   "T_wins_vs_MH7": 2,
+   "median_ratio_vs_S7": 0.06797597099097923,
+   "T_wins_vs_S7": 2,
+   "verdict": "NON TESTABLE"
+  },
+  "villerest": {
+   "N": 4,
+   "stations": [
+    "K060001001",
+    "K069001001",
+    "K091001012",
+    "K091001010"
+   ],
+   "median_ratio_vs_P": 1.0147662451989545,
+   "T_wins_vs_P": 1,
+   "median_ratio_vs_L24": 0.31550312411165304,
+   "T_wins_vs_L24": 4,
+   "median_ratio_vs_MH7": 0.16141031927351868,
+   "T_wins_vs_MH7": 4,
+   "median_ratio_vs_S7": 0.16467983131729336,
+   "T_wins_vs_S7": 4,
+   "verdict": "MEURT"
+  }
+ }
+}
+{
+ "event": {
+  "origins": "2026-11-21 12:00:00+00:00 .. 2026-11-24 00:00:00+00:00",
+  "median_ratio_vs_P": 0.923208053726559,
+  "criterion_le_0.95": true,
+  "illustration_V126402401_origin_2026-11-22T16Z": {
+   "last": 996.0,
+   "truth": [
+    1030.0,
+    1080.0,
+    1140.0,
+    1240.0,
+    1270.0,
+    1330.0,
+    1380.0,
+    1420.0,
+    1480.0,
+    1530.0,
+    1550.0,
+    1560.0
+   ],
+   "T": [
+    1024.39111328125,
+    1037.2529296875,
+    1047.5894775390625,
+    1046.086669921875,
+    1040.4990234375,
+    1022.324951171875,
+    1005.0635986328125,
+    994.7728271484375,
+    984.8922729492188,
+    975.578125,
+    967.88916015625,
+    959.4802856445312
+   ],
+   "MAE_T": 325.3482971191406,
+   "MAE_P": 338.1666666666667
+  }
+ },
+ "detection": {
+  "T": {
+   "frozen": {
+    "detected": 27,
+    "attacks": 295,
+    "rate": 0.09152542372881356
+   },
+   "release": {
+    "detected": 161,
+    "attacks": 296,
+    "rate": 0.543918918918919
+   },
+   "false_alert_events_per_week_per_series": 2.5136129506990432
+  },
+  "P": {
+   "frozen": {
+    "detected": 24,
+    "attacks": 295,
+    "rate": 0.08135593220338982
+   },
+   "release": {
+    "detected": 121,
+    "attacks": 296,
+    "rate": 0.40878378378378377
+   },
+   "false_alert_events_per_week_per_series": 2.060338484179544
+  }
+ }
+}

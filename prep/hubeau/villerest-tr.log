@@ -1,0 +1,16 @@
+K091003010 Q lignes=0 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091003010_Q.csv  (VIDE)
+RETRY 1/5 HTTPError: HTTP Error 503: Service Unavailable
+K091003010 H lignes=8594 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091003010_H.csv
+K091001012 Q lignes=7273 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091001012_Q.csv
+K091001012 H lignes=7355 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091001012_H.csv
+K091001010 Q lignes=7311 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091001010_Q.csv
+K091001010 H lignes=7311 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091001010_H.csv
+K091001011 Q lignes=0 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091001011_Q.csv  (VIDE)
+K091001011 H lignes=7336 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K091001011_H.csv
+K060001001 Q déjà présent, ignoré (--force pour réécrire) -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K060001001_Q.csv
+K060001001 H déjà présent, ignoré (--force pour réécrire) -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K060001001_H.csv
+K069001001 Q déjà présent, ignoré (--force pour réécrire) -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K069001001_Q.csv
+K069001001 H déjà présent, ignoré (--force pour réécrire) -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K069001001_H.csv
+rc1=0
+K079001010 H lignes=8593 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/villerest-tr\K079001010_H.csv
+rc2=0

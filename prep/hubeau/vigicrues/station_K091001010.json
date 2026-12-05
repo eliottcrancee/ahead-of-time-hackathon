@@ -1,0 +1,126 @@
+{
+    "CdStationHydro": "K091001010",
+    "LbStationHydro": "Villerest [Aval]",
+    "LbCoursEau": "Loire",
+    "CdStationHydroAncienRef": "0",
+    "CoordStationHydro": {
+        "CoordXStationHydro": "780635",
+        "CoordYStationHydro": "6545178"
+    },
+    "CdCommune": "42332",
+    "Evenement": [],
+    "VigilanceCrues": {
+        "StationPrevision": false,
+        "Photo": "t",
+        "ZoomInitial": "3",
+        "PereBoitEntVigiCru": {
+            "CdEntVigiCru": "30",
+            "Link": "services/bulletin.json?CdEntVigiCru=30"
+        },
+        "CruesHistoriques": [
+            {
+                "LbUsuel": "Crue du 02 novembre 2008",
+                "ValHauteur": 6.6,
+                "ValDebit": 1700
+            },
+            {
+                "LbUsuel": "Crue du 03 décembre 2003",
+                "ValHauteur": 6.29,
+                "ValDebit": 1600
+            }
+        ],
+        "StationsBassin": [
+            {
+                "CdStationHydro": "K117321001",
+                "LbStationHydro": "Montceaux-l\u0027Étoile",
+                "LbCoursEau": "Arconce",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K117321001"
+            },
+            {
+                "CdStationHydro": "K113000201",
+                "LbStationHydro": "Mornay [Villorbaine]",
+                "LbCoursEau": "Arconce",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K113000201"
+            },
+            {
+                "CdStationHydro": "K091003010",
+                "LbStationHydro": "Commelle-Vernay [Barrage de Villerest]",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K091003010"
+            },
+            {
+                "CdStationHydro": "K118001010",
+                "LbStationHydro": "Digoin [Pont canal]",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K118001010"
+            },
+            {
+                "CdStationHydro": "K118001011",
+                "LbStationHydro": "Digoin [Pont D 979b]",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K118001011"
+            },
+            {
+                "CdStationHydro": "K091001011",
+                "LbStationHydro": "Villerest [Pont de Villerest]",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K091001011"
+            },
+            {
+                "CdStationHydro": "K094301001",
+                "LbStationHydro": "Amplepuis",
+                "LbCoursEau": "Rhins",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K094301001"
+            },
+            {
+                "CdStationHydro": "K098301101",
+                "LbStationHydro": "St-Vincent-de-Boisset [Pont Maréchal]",
+                "LbCoursEau": "Rhins",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K098301101"
+            },
+            {
+                "CdStationHydro": "K114000101",
+                "LbStationHydro": "Vendenesse-lès-Charolles [Route de Chatonnard]",
+                "LbCoursEau": "Semence",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K114000101"
+            },
+            {
+                "CdStationHydro": "K106301002",
+                "LbStationHydro": "Pouilly-sous-Charlieu",
+                "LbCoursEau": "Sornin",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K106301002"
+            },
+            {
+                "CdStationHydro": "K108402001",
+                "LbStationHydro": "Bénisson-Dieu",
+                "LbCoursEau": "Teyssonne",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K108402001"
+            },
+            {
+                "CdStationHydro": "K111000301",
+                "LbStationHydro": "Bourg-le-Comte [RD 989]",
+                "LbCoursEau": "Urbise",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K111000301"
+            }
+        ],
+        "FluxDonnees": {
+            "Observations": {
+                "Hauteurs": "services/observations.json/index.php?CdStationHydro=K091001010\u0026FormatDate=iso",
+                "Debits": "services/observations.json/index.php?CdStationHydro=K091001010\u0026FormatDate=iso\u0026GrdSerie=Q"
+            }
+        }
+    },
+    "VersionFlux": "Beta 0.3k"
+}

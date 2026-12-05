@@ -1,0 +1,156 @@
+{
+    "CdStationHydro": "K069001001",
+    "LbStationHydro": "Montrond-les-Bains",
+    "LbCoursEau": "Loire",
+    "CdStationHydroAncienRef": "0",
+    "CoordStationHydro": {
+        "CoordXStationHydro": "795445",
+        "CoordYStationHydro": "6505606"
+    },
+    "CdCommune": "42149",
+    "Evenement": [],
+    "VigilanceCrues": {
+        "StationPrevision": true,
+        "Photo": "f",
+        "ZoomInitial": "3",
+        "PereBoitEntVigiCru": {
+            "CdEntVigiCru": "30",
+            "Link": "services/bulletin.json?CdEntVigiCru=30"
+        },
+        "CruesHistoriques": [
+            {
+                "LbUsuel": "Crue du 02 novembre 2008",
+                "ValHauteur": 5.39,
+                "ValDebit": 2870
+            },
+            {
+                "LbUsuel": "Crue du 18 octobre 2024",
+                "ValHauteur": 4.95,
+                "ValDebit": 2155
+            },
+            {
+                "LbUsuel": "Crue du 13 novembre 1996",
+                "ValHauteur": 4.76,
+                "ValDebit": 2070
+            }
+        ],
+        "StationsBassin": [
+            {
+                "CdStationHydro": "K081302001",
+                "LbStationHydro": "St-Germain-Laval",
+                "LbCoursEau": "Aix",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K081302001"
+            },
+            {
+                "CdStationHydro": "K074401001",
+                "LbStationHydro": "Débats-Rivière-d\u0027Orpra [Cotes]",
+                "LbCoursEau": "Anzon",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K074401001"
+            },
+            {
+                "CdStationHydro": "K062451002",
+                "LbStationHydro": "St-Marcellin-en-Forez [Le Bled - Pont]",
+                "LbCoursEau": "Bonson",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K062451002"
+            },
+            {
+                "CdStationHydro": "K066331001",
+                "LbStationHydro": "Larajasse",
+                "LbCoursEau": "Coise",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K066331001"
+            },
+            {
+                "CdStationHydro": "K067331001",
+                "LbStationHydro": "St-Médard-en-Forez [Moulin Brûlé]",
+                "LbCoursEau": "Coise",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K067331001"
+            },
+            {
+                "CdStationHydro": "K061401002",
+                "LbStationHydro": "Andrezieux-sur-Furan [Pont de l\u0027Avenue de l\u0027Europe]",
+                "LbCoursEau": "Furan",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K061401002"
+            },
+            {
+                "CdStationHydro": "K075321001",
+                "LbStationHydro": "Boën",
+                "LbCoursEau": "Lignon",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K075321001"
+            },
+            {
+                "CdStationHydro": "K073322001",
+                "LbStationHydro": "Chalmazel [Chevelières]",
+                "LbCoursEau": "Lignon",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K073322001"
+            },
+            {
+                "CdStationHydro": "K077322001",
+                "LbStationHydro": "Poncins [Le Bourg]",
+                "LbCoursEau": "Lignon",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K077322001"
+            },
+            {
+                "CdStationHydro": "K079001010",
+                "LbStationHydro": "Balbigny",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K079001010"
+            },
+            {
+                "CdStationHydro": "K070001020",
+                "LbStationHydro": "Feurs [Amont]",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K070001020"
+            },
+            {
+                "CdStationHydro": "K060001001",
+                "LbStationHydro": "St-Just-St-Rambert [Barrage de Grangent]",
+                "LbCoursEau": "Loire",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K060001001"
+            },
+            {
+                "CdStationHydro": "K064311001",
+                "LbStationHydro": "St-Marcellin-en-Forez [Vérines]",
+                "LbCoursEau": "Mare",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K064311001"
+            },
+            {
+                "CdStationHydro": "K070451001",
+                "LbStationHydro": "St-Cyr-les-Vignes",
+                "LbCoursEau": "Toranche",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K070451001"
+            },
+            {
+                "CdStationHydro": "K076331201",
+                "LbStationHydro": "Poncins [Précivet]",
+                "LbCoursEau": "Vizezy",
+                "idspc": "30",
+                "Link": "services/station.json?CdStationHydro=K076331201"
+            }
+        ],
+        "FluxDonnees": {
+            "Observations": {
+                "Hauteurs": "services/observations.json/index.php?CdStationHydro=K069001001\u0026FormatDate=iso",
+                "Debits": "services/observations.json/index.php?CdStationHydro=K069001001\u0026FormatDate=iso\u0026GrdSerie=Q"
+            },
+            "Previsions": {
+                "Hauteurs": "services/previsions.json/index.php?CdStationHydro=K069001001\u0026FormatDate=iso",
+                "Debits": "services/previsions.json/index.php?CdStationHydro=K069001001\u0026FormatDate=iso\u0026GrdSimul=Q"
+            }
+        }
+    },
+    "VersionFlux": "Beta 0.3k"
+}

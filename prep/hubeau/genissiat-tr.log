@@ -1,0 +1,13 @@
+V100001002 Q lignes=4288 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/genissiat-tr\V100001002_Q.csv
+RETRY 1/5 HTTPError: HTTP Error 503: Service Unavailable
+V100001002 H lignes=4288 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/genissiat-tr\V100001002_H.csv
+V102002001 Q lignes=8184 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/genissiat-tr\V102002001_Q.csv
+V102002001 H lignes=8184 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/genissiat-tr\V102002001_H.csv
+V126402401 Q lignes=716 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/genissiat-tr\V126402401_Q.csv
+V126402401 H lignes=0 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/genissiat-tr\V126402401_H.csv  (VIDE)
+rc1=0
+V231000201 Q lignes=3247 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/vouglans-tr\V231000201_Q.csv
+V231000201 H lignes=3247 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/vouglans-tr\V231000201_H.csv
+V271201001 Q lignes=8575 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/vouglans-tr\V271201001_Q.csv
+V271201001 H lignes=8575 -> D:/Kerval/lab/ops/2026-12-04-hackathon-amont/data/vouglans-tr\V271201001_H.csv
+rc2=0
