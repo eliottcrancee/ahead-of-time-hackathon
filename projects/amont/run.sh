@@ -10,6 +10,18 @@ WEB_MODE="${AMONT_WEB_MODE:-alternate}"
 
 mkdir -p logs
 
+if [[ "${AMONT_NO_RESET:-0}" != "1" ]]; then
+  echo "[amont] Resetting ClickHouse tables: predictions, alerts, prescriptions ..."
+  uv run python -c "
+from amont.ingest_hai import get_client
+c = get_client()
+for t in ('predictions', 'alerts', 'prescriptions'):
+    c.command(f'TRUNCATE TABLE IF EXISTS {t}')
+c.close()
+print('[amont] Tables reset to 0.')
+"
+fi
+
 cleanup() {
   echo ""
   echo "[amont] Stopping server and agent worker..."
