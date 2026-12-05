@@ -2,6 +2,7 @@
 .env
 .env.local
 PROFILE.md
+.claude/
 .DS_Store
 **/.DS_Store
 

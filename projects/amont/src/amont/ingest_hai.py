@@ -1,4 +1,11 @@
-"""Ingest the HAI 23.05 ICS dataset directly into ClickHouse Cloud via url()."""
+"""Load the HAI 23.05 dataset into ClickHouse table `hai_23_05`, and open ClickHouse clients for the other files.
+
+HAI is a public ICS (industrial control system) security dataset with labelled attacks.
+Flow: this is the first step. server.py calibrates on `train1`; replay_live.py replays `test2` into `observations`.
+Reads: CSV files on GitHub, through the ClickHouse url() function. Writes: `hai_23_05` (split, label, ts, 86 sensors).
+`get_client()` reads CLICKHOUSE_* settings from `.env` files. This module never prints them.
+Run: cd projects/amont ; uv run python -m amont.ingest_hai [--splits train1 test2] [--force] [--replace-splits]
+"""
 
 from __future__ import annotations
 
@@ -10,8 +17,10 @@ import clickhouse_connect
 import pandas as pd
 from dotenv import dotenv_values
 
+# Public HAI 23.05 files in the icsdataset/hai GitHub repository.
 BASE_URL = "https://media.githubusercontent.com/media/icsdataset/hai/master/hai-23.05"
 
+# Split name -> (data CSV, label CSV). Train splits have no label file: their label is 0.
 SPLITS: dict[str, tuple[str, str | None]] = {
     "train1": ("hai-train1.csv", None),
     "train2": ("hai-train2.csv", None),
@@ -23,6 +32,7 @@ SPLITS: dict[str, tuple[str, str | None]] = {
 
 
 def load_env() -> dict[str, str]:
+    """Merge the settings of two `.env` files: repository root first, then projects/amont (it wins). Returns a dict."""
     root_env = Path(__file__).resolve().parents[4] / ".env"
     local_env = Path(__file__).resolve().parents[2] / ".env"
     merged: dict[str, str] = {}
@@ -34,6 +44,7 @@ def load_env() -> dict[str, str]:
 
 
 def get_client() -> clickhouse_connect.driver.Client:
+    """Open a ClickHouse client. CLICKHOUSE_HOST and CLICKHOUSE_PASSWORD are required; the others have defaults."""
     env = load_env()
     return clickhouse_connect.get_client(
         host=env["CLICKHOUSE_HOST"],
@@ -42,22 +53,24 @@ def get_client() -> clickhouse_connect.driver.Client:
         password=env["CLICKHOUSE_PASSWORD"],
         database=env.get("CLICKHOUSE_DATABASE", "default"),
         secure=env.get("CLICKHOUSE_SECURE", "true").lower() in {"1", "true", "yes"},
-        send_receive_timeout=300,
+        send_receive_timeout=300,  # seconds, chosen by hand
     )
 
 
 def get_sensor_columns(client: clickhouse_connect.driver.Client) -> list[str]:
+    """Read the column names of the test1 CSV through url(). Returns them without `timestamp`."""
     df = client.query_df(f"DESCRIBE url('{BASE_URL}/hai-test1.csv', 'CSVWithNames')")
     return [str(name) for name in df["name"].tolist() if name != "timestamp"]
 
 
 def build_csv_structure(sensor_cols: list[str]) -> str:
+    """Build the column-type string that url() needs: `timestamp DateTime` plus one Float64 per sensor."""
     cols = ["timestamp DateTime"] + [f"`{c}` Float64" for c in sensor_cols]
     return ", ".join(cols)
 
 
 def ensure_hai_table(client: clickhouse_connect.driver.Client, sensor_cols: list[str]) -> None:
-    """Create hai_23_05 table with all 86 sensor columns typed explicitly as Float64."""
+    """Create `hai_23_05` if missing: columns split, label, ts, then one Float64 per sensor. DDL only."""
     sensor_ddl = ",\n    ".join(f"`{c}` Float64" for c in sensor_cols)
     client.command(
         f"""
@@ -80,7 +93,12 @@ def _ingest_with_reconstructed_labels(
     label_file: str,
     csv_structure: str,
 ) -> None:
-    """Handle label CSVs whose timestamps were truncated to minutes (e.g. label-test2.csv)."""
+    """Insert one labelled split into `hai_23_05`. Writes the rows with INSERT ... SELECT.
+
+    If the label timestamps are unique, join labels to data on the timestamp.
+    Otherwise (label-test2.csv has timestamps cut to the minute), rebuild 1 Hz timestamps from the data start.
+    """
+    # Case 1: label timestamps are unique, so a direct join works.
     label_df = pd.read_csv(f"{BASE_URL}/{label_file}")
     if label_df["timestamp"].nunique() == len(label_df):
         client.command(
@@ -98,7 +116,7 @@ def _ingest_with_reconstructed_labels(
         )
         return
 
-    # Reconstruct 1 Hz timestamps aligned row-by-row with the data file start timestamp
+    # Case 2: duplicated label timestamps. Reconstruct 1 Hz timestamps aligned row-by-row with the data file start timestamp
     start_ts = client.command(
         f"SELECT min(timestamp) FROM url('{BASE_URL}/{data_file}', 'CSVWithNames', 'timestamp DateTime')"
     )
@@ -136,6 +154,11 @@ def ingest_splits(
     force: bool = False,
     replace_splits: bool = False,
 ) -> None:
+    """Ingest the named splits into `hai_23_05`. A split that already has rows is skipped.
+
+    `force` drops the whole table first. `replace_splits` deletes the selected splits first.
+    """
+    # Step 1: read the sensor columns and create the table.
     sensor_cols = get_sensor_columns(client)
     csv_structure = build_csv_structure(sensor_cols)
 
@@ -143,6 +166,7 @@ def ingest_splits(
         client.command("DROP TABLE IF EXISTS hai_23_05")
     ensure_hai_table(client, sensor_cols)
 
+    # Step 2: ingest each split, skipping those already present.
     for split in splits:
         if split not in SPLITS:
             raise ValueError(f"Unknown split {split!r}; expected one of {list(SPLITS)}")
@@ -184,6 +208,7 @@ def ingest_splits(
 
 
 def main() -> None:
+    """Parse arguments, ingest the splits, then print rows, duplicate timestamps and attack rows per split."""
     parser = argparse.ArgumentParser(description="Ingest HAI 23.05 into ClickHouse Cloud")
     parser.add_argument(
         "--splits",
