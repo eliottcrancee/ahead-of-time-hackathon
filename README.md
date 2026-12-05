@@ -2,6 +2,8 @@
 
 Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response across **1.18M+ industrial sensor rows (`HAI 23.05`)** stored in **ClickHouse Cloud**.
 
+**Langfuse project (traces, scores, cost per run):** https://cloud.langfuse.com/project/cmxa9762m000ead0jofvigrx2
+
 ## Architecture du repo
 
 ```text
