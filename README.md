@@ -1,6 +1,6 @@
 # Amont — Ahead of Time (Hackathon Mistral × ClickHouse, Paris)
 
-Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response across **1.4M+ industrial sensor rows (`HAI 23.05`)** stored in **ClickHouse Cloud**.
+Autonomous zero-shot cyber-physical monitoring & human-in-the-loop response across **1.18M+ industrial sensor rows (`HAI 23.05`)** stored in **ClickHouse Cloud**.
 
 ## Architecture du repo
 

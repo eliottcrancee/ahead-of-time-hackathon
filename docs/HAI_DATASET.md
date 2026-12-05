@@ -34,10 +34,10 @@ Table : **`default.hai_23_05`** · Engine : `SharedMergeTree` · `ORDER BY (spli
 | `train3` | 126 000 | 0 | 0 | `2022-08-19 16:00:01` | `2022-08-21 03:00:00` | Contexte nominal / calibration |
 | `train4` | 198 000 | 0 | 0 | `2022-08-22 17:00:01` | `2022-08-25 00:00:00` | Backtest *unseen data* nominal |
 | `test1` | 54 000 | 2 981 (5.49%) | 14 | `2022-08-12 16:00:01` | `2022-08-13 07:00:00` | **Éval détection rapide & démo live** (15h) |
-| `test2` | 456 901 | 8 403 | 38 (ou 40 selon résumé) | `2022-08-17 00:00:01` | `2022-08-19 16:00:00` | Éval détection large échelle (64h) |
-| **Total** | **1 407 301** | **11 384** | — | — | — | — |
+| `test2` | 230 400 | 8 403 (3.65%) | 38 (ou 40 selon résumé) | `2022-08-17 00:00:01` | `2022-08-19 16:00:00` | Éval détection large échelle (64h) |
+| **Total** | **1 180 800** | **11 384** | — | — | — | **1 ligne exacte / seconde (0 doublon)** |
 
-*(Note sur `test2` : `summary_label2.txt` liste 38 intervalles dans le tableau après un en-tête indiquant 40 ; le nombre exact de secondes labellisées `label=1` dans `hai_23_05` est `8 403`.)*
+*(Notes sur `test2` : `summary_label2.txt` liste 38 intervalles dans son tableau après un en-tête indiquant 40, et `label-test2.csv` dans le repo officiel a ses timestamps tronqués à la minute `H:MM` sans secondes. `ingest_hai.py` reconstruit automatiquement les timestamps à 1 Hz alignés ligne par ligne pour garantir `0` doublon et les `8 403` secondes d'attaque exactes.)*
 
 ### Fenêtres d'attaque exactes dans `test1` (14 attaques, idéal pour scénarios de démo)
 - `[1]` `2022-08-12 16:25:04` → `16:29:01` (3m57s)
