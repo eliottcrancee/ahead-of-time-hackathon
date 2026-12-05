@@ -14,7 +14,7 @@ from ahead_of_time_starter.config import get_settings
 from ahead_of_time_starter.db import ClickHouseRepo
 from ahead_of_time_starter.forecaster import TimestralService
 from ahead_of_time_starter.observability import flush_traces, langfuse_status, post_score
-from ahead_of_time_starter.operator_view import build_situation, reset_cache
+from ahead_of_time_starter.operator_view import build_situation, load_attack_backtest, reset_cache
 
 app = FastAPI(
     title="Ahead of Time — Forecast, then Prescribe",
@@ -144,9 +144,23 @@ class EscalateRequest(BaseModel):
 
 
 @app.get("/api/operator/situation")
-def operator_situation() -> dict[str, Any]:
-    """Everything the operator screen shows, from measured data only (see operator_view.py)."""
-    return build_situation()
+def operator_situation(source: str = "auto") -> dict[str, Any]:
+    """Operator screen JSON. auto = upstream live tables first (operator_live.py), local fixtures as fallback."""
+    from ahead_of_time_starter.operator_live import live_situation
+
+    if source in ("auto", "upstream"):
+        live = live_situation()
+        if live is not None:
+            live["attack_backtest"] = load_attack_backtest()
+            return live
+    sit = build_situation()
+    sit["source"] = "fixtures"
+    sit["attack_backtest"] = load_attack_backtest()
+    sit["source_detail"] = (
+        "données locales de démo (barrage simulé)"
+        + (" · upstream indisponible ou vide" if source in ("auto", "upstream") else "")
+    )
+    return sit
 
 
 @app.post("/api/operator/demo")

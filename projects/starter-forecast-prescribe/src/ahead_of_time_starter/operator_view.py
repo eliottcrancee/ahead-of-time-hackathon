@@ -311,3 +311,34 @@ def build_situation(repo: ClickHouseRepo | None = None, forecaster: Any = None, 
 
 def reset_cache() -> None:
     _cache.clear()
+
+
+def load_attack_backtest() -> dict[str, Any] | None:
+    """Eliott's attack backtest on HAI test1 (never seen), read from the repo until it lands in ClickHouse."""
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[3] / "amont" / "results" / "backtest_results.json"
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        model_id = "mistralai/Timestral-28M" if "mistralai/Timestral-28M" in d["models"] else next(iter(d["models"]))
+        m = d["models"][model_id]
+        rule = next(r for r in m["rules"] if r["id"] == m["recommended_rule_id"])
+        missed = [
+            {"episode": e["episode"], "start_ts": e["start_ts"], "duration_s": e.get("duration_s"), "top_sensor": e.get("top_sensor")}
+            for e in m.get("recommended_rule_episodes", [])
+            if not e.get("detected")
+        ]
+        return {
+            "model_id": model_id,
+            "split": d["config"].get("evaluation_split", "test1"),
+            "rule": rule["rule"],
+            "detected": rule["episodes_detected"],
+            "total": rule["episodes_total"],
+            "median_delay_s": rule["median_delay_s"],
+            "false_wakeups": rule["wakeups_false_alarm"],
+            "coverage_80_pct": m["forecast_quality_normal"]["median_coverage_80_pct"],
+            "missed": missed,
+            "source": "projects/amont/results/backtest_results.json (pas encore dans ClickHouse)",
+        }
+    except Exception:
+        return None
