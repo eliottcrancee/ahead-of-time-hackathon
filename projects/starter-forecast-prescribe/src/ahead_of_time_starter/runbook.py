@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 # Physical / regulatory envelope. Setpoints outside these are refused by the critic (range_ok = 0).
@@ -10,6 +11,12 @@ BOUNDS: dict[str, dict[str, float]] = {
     "outflow_m3s": {"min": 20.0, "max": 1200.0, "max_step": 150.0},    # min = ecological flow
     "reservoir_level_m": {"min": 1052.0, "max": 1061.5, "max_step": 0.5},
 }
+
+# DAM_SOURCE=hai: the 3 series come from HAI 23.05 (dam-import-hai), so bounds follow that testbed's
+# observed normal range (train splits): level P1_LIT01 280-427, flow P1_FT03 217-287.
+if os.getenv("DAM_SOURCE", "").lower() == "hai":
+    BOUNDS["outflow_m3s"] = {"min": 200.0, "max": 300.0, "max_step": 15.0}
+    BOUNDS["reservoir_level_m"] = {"min": 280.0, "max": 430.0, "max_step": 10.0}
 
 # Allowed actions per incident type. irreversible=True -> risk gate asks for a senior.
 RUNBOOK: dict[str, dict[str, Any]] = {

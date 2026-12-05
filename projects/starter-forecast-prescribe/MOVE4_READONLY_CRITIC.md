@@ -42,3 +42,19 @@ uv run ahead-of-time-starter decide <id> --approve    # sur le bloqué : refusé
 ```
 Dans Langfuse : ouvrir la trace `dam_incident_orchestrator` → vue graphe d'agents, onglet Scores.
 `--adversarial` ajoute une prescription dangereuse **annoncée comme injectée** pour montrer le blocage.
+
+## Hybrid mode: real HAI data, nothing written to the shared cloud DB
+
+Teammates own `default.hai_23_05` on ClickHouse Cloud. The demo reads it, never writes it:
+
+```bash
+# once, as admin (already done 2026-12-05): GRANT SELECT ON default.hai_23_05 TO agent_ro;
+export CLICKHOUSE_MODE=chdb DAM_SOURCE=hai   # app tables (metrics_ts, runbook, prescriptions) stay local
+uv run ahead-of-time-starter dam-import-hai   # reads test1 22:01-22:57 (10 s buckets) as agent_ro
+uv run ahead-of-time-starter dam-run --adversarial
+```
+
+Mapping: level = `P1_LIT01`, gate 1 = `P1_PCV01Z` (valve forced open by the labelled 22:47 attack), outflow = `P1_FT03`.
+The last 8 points of the window are all labelled attacks. `DAM_SOURCE=hai` swaps the level/outflow bounds to HAI's normal range.
+Series ids and units keep the dam names (m, m3/s) for the story; values are HAI's raw scale.
+To show engine-level refusal on the cloud too: `CLICKHOUSE_MODE=cloud uv run ahead-of-time-starter ro-check`.
