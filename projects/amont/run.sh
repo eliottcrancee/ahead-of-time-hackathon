@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+HOST="${AMONT_HOST:-127.0.0.1}"
+PORT="${AMONT_PORT:-8000}"
+WEB_MODE="${AMONT_WEB_MODE:-alternate}"
+
+mkdir -p logs
+
+cleanup() {
+  echo ""
+  echo "[amont] Stopping server and agent worker..."
+  kill "${SERVER_PID:-}" "${WORKER_PID:-}" 2>/dev/null || true
+  wait "${SERVER_PID:-}" "${WORKER_PID:-}" 2>/dev/null || true
+  echo "[amont] Stopped."
+}
+trap cleanup INT TERM EXIT
+
+echo "[amont] Starting FastAPI + Timestral server on http://${HOST}:${PORT} ..."
+uv run uvicorn amont.server:app --host "$HOST" --port "$PORT" &
+SERVER_PID=$!
+
+echo "[amont] Starting Mistral Large 4 + Langfuse agent worker (mode=${WEB_MODE}) ..."
+uv run python -m amont.agent_worker --mode "$WEB_MODE" --poll-sec 3 &
+WORKER_PID=$!
+
+echo "[amont] Running!"
+echo "  - API / Health       : http://${HOST}:${PORT}/health"
+echo "  - Live Status        : http://${HOST}:${PORT}/status"
+echo "  - Prescriptions HITL : http://${HOST}:${PORT}/prescriptions"
+echo "  - Hurricane Bulletin : http://${HOST}:${PORT}/news/hurricane-alert"
+echo "  - Logs               : logs/server.log & logs/agent_worker.log"
+echo "Press Ctrl+C to stop both."
+
+wait "$SERVER_PID" "$WORKER_PID"
