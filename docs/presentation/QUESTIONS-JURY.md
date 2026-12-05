@@ -16,9 +16,9 @@ Preuve : `docs/HAI_DATASET.md`.
 
 ## 3. « Did you tune the detection rule on the test set? »
 
-> Yes. We chose the +2.0σ rule among five candidate rules on `test1`, so the 0.769 score is optimistic; the sensor selection and sigma scales come from `train1` only. That is why we hold out `test2` for an unbiased number: `[À CONFIRMER au gel]`, otherwise "not measured yet".
+> Yes. We chose the +2.0σ rule among five candidate rules on `test1`, so the 0.769 score is optimistic; the sensor selection and sigma scales come from `train1` only. The unbiased number is on `test2`, which we never tuned on: the same rule detects 15 of 38 attack episodes, with 61 false wake-ups out of 83, event F1 0.317.
 
-Preuve : `backtest_results.json` (`config.calibration_split`, `evaluation_split`, cinq règles) ; `test2` : non mesuré, ne citer aucun chiffre.
+Preuve : `backtest_results.json` (`config.calibration_split`, `evaluation_split`, cinq règles) ; `test2` : `results/backtest_test2_results.json`, règle `Q_ex99_1c_2.0_20s` (15 / 38, F1 0,317, délai médian 70 s).
 
 ## 4. « Only 10 out of 13 episodes: is that good? What about point-level recall? »
 
@@ -70,7 +70,7 @@ Preuve : `server.py` (lecture SQL des 256 buckets, INSERT dans `predictions`), t
 
 ## 12. « What happens if we give you an unknown holdout dataset? »
 
-> We have a script for it: `backtest_timestral.py --eval-split`, which scores the model and the rule on a split we have not tuned on. Our `test2` run did not finish before the deadline, so that number is not measured yet; we only show `test1`.
+> We have a script for it: `backtest_timestral.py --eval-split`, which scores the model and the rule on a split we have not tuned on. On `test2` the same rule detects 15 of 38 attack episodes (event F1 0.317, against 0.769 on `test1`): the rule does not generalise well yet, and we say so.
 
 Preuve : `projects/amont/backtest_timestral.py`. Hypothèse à dire : les capteurs, les `std_train` et les règles viennent de `train1` ; un jeu inconnu demande une nouvelle calibration. Ne rien promettre sur ses résultats.
 

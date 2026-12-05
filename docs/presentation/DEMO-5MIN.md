@@ -21,7 +21,7 @@
 
 ## Règle des chiffres
 
-Chiffres autorisés à voix haute : 857 fenêtres, 41 993 prévisions, 14,28 h, 13 épisodes, 10 / 13 détectés, 3 faux réveils, F1 0,769, détection 30 s / 50 s / 100 s, couverture 98,2 %, 48 / 49 capteurs meilleurs que le naïf, 32,7 ms, 294 lignes par tick (49 × 6). Tout autre chiffre : `<X>` lu à l'écran ou « not measured yet ». Backtest sur `test2` : non mesuré (run non abouti avant le gel), dire « not measured yet ».
+Chiffres autorisés à voix haute : 857 fenêtres, 41 993 prévisions, 14,28 h, 13 épisodes, 10 / 13 détectés, 3 faux réveils, F1 0,769, détection 30 s / 50 s / 100 s, couverture 98,2 %, 48 / 49 capteurs meilleurs que le naïf, 32,7 ms, 294 lignes par tick (49 × 6). Tout autre chiffre : `<X>` lu à l'écran ou « not measured yet ». Held-out `test2` avec la même règle +2.0σ (`results/backtest_test2_results.json`, 3 797 fenêtres, 63,28 h) : 15 épisodes d'attaque détectés sur 38, 61 faux réveils sur 83, F1 événement 0,317, délai médian 70 s.
 
 ## À dire sans qu'on le demande
 
@@ -29,7 +29,7 @@ Chiffres autorisés à voix haute : 857 fenêtres, 41 993 prévisions, 14,28 h, 
 - Le bulletin ouragan est un scénario scripté servi par notre serveur, pas une recherche web.
 - Le coût par run est une estimation à prix fixes.
 - « Approve » enregistre une décision, aucune action physique.
-- La règle `+2.0σ` a été choisie sur `test1` ; le held-out `test2` est scripté mais non mesuré.
+- La règle `+2.0σ` a été choisie sur `test1` ; sur le held-out `test2`, la même règle fait 15 / 38 et F1 0,317 (à dire tel quel).
 
 ## Plan B si le live casse
 

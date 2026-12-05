@@ -198,6 +198,15 @@ Démarre `uvicorn amont.server:app` (`AMONT_HOST` / `AMONT_PORT`, défaut `127.0
 
 > **⚠ `run.sh` vide des tables au démarrage** : sauf si `AMONT_NO_RESET=1`, il exécute `TRUNCATE TABLE` sur **`predictions`, `alerts` et `prescriptions`** dans ClickHouse (historique d'alertes et décisions humaines inclus). Pour relancer sans rien effacer : `AMONT_NO_RESET=1 ./run.sh`.
 
+### Contexte hydrologique réel (`--mode hydro`)
+```bash
+cd projects/amont
+uv run python -m amont.agent_worker --mode hydro --hydro-date 1990-02-15 --poll-sec 3
+```
+Remplace le bulletin d'ouragan scripté par un **jour historique réel** du débit du Rhône à la station Hub'Eau `V102002002` (Surjoux - Bognes, près du barrage de Génissiat), lu dans `docs/presentation/data/hubeau_genissiat.json` (débits journaliers 1920-2024, produit par `amont/hubeau_context.py`). Le 15 février 1990 est le maximum de la série (1 550 m³/s). C'est un jour **rejoué**, pas une mesure en direct : Hub'Eau n'a pas de temps réel pour cette station. Les capteurs restent ceux du banc HAI, pas ceux d'un barrage. Si le fichier ou la date manque, le worker s'arrête au démarrage (code 2).
+
+`amont/meteo_context.py` récupère la pluie prévue près de Génissiat (Open-Meteo, modèle `meteofrance_seamless`, AROME puis ARPEGE : modèles physiques, pas des modèles IA) dans `docs/presentation/data/meteo_genissiat.json`. Ce fichier n'est pas branché dans l'agent.
+
 ### Alimenter `observations` (rejeu temps réel de HAI)
 ```bash
 cd projects/amont

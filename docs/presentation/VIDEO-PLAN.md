@@ -62,7 +62,7 @@ Condition : à 1:15, aucune nouvelle ligne dans `/alerts`. Bascule immédiate, s
 | # | Minutage | À l'écran | Phrase à dire (anglais) | Preuve |
 |---|---|---|---|---|
 | 7 | 2:00-2:20 | Langfuse : trace `amont_alert_triage` de la prescription montrée (A ou B), liste des spans, puis latence et coût | "Every alert is traced in Langfuse. Five spans: web search, data, forecast, critic, drafter." "Latency `<lu à l'écran>` seconds. Estimated cost `<lu à l'écran>` dollars, from list prices times tokens." "The web search is simulated. The bulletin is fictional." | Observabilité Langfuse (20) |
-| 8 | 2:20-2:30 | `BACKTEST_RESULTS.md` §3 (ligne `+2.0σ`) | "Backtest on test1: ten of thirteen attacks detected, three missed, three false wake-ups. Median delay fifty seconds." "Test2 is not measured yet. Evidence is in the repo." | Prévision (25), honnêteté |
+| 8 | 2:20-2:30 | `BACKTEST_RESULTS.md` §3 (ligne `+2.0σ`) | "Backtest on test1: ten of thirteen attacks detected, three missed, three false wake-ups. Median delay fifty seconds." "On the held-out split, test2, the same rule detects fifteen of thirty-eight attacks, with sixty-one false wake-ups. That is our honest number." | Prévision (25), honnêteté |
 
 Chiffres facultatifs pour le plan 8 si la voix a de la marge : F1 0,769 ; couverture 98,2 % ; 48 sensors of 49 beat the naive forecast ; 32,7 ms par inférence ; 857 fenêtres ; 41 993 prévisions. Aucun autre chiffre.
 
@@ -72,7 +72,7 @@ Si la prise dépasse la cible : couper d'abord la répétition de la requête au
 
 1. "The attacks come from the HAI dataset. They are simulated on a test bench. No real plant was attacked." (plan 2 ou 5)
 2. "The hurricane bulletin is fictional. Our own server serves it. It is a scripted scenario, not a real web search." (plan 7)
-3. "We chose the rule on test1, so these numbers are optimistic. The test2 result is not measured yet." (plan 8)
+3. "We chose the rule on test1, so these numbers are optimistic. On held-out test2 the same rule detects fifteen of thirty-eight attacks." (plan 8)
 
 Ne jamais dire « held-out » à propos de nos chiffres. Si le bulletin ouragan apparaît dans `external_context` de la prescription, ouvrir `/news/hurricane-alert` 3 secondes pour le montrer.
 
@@ -92,4 +92,4 @@ Ne jamais dire « held-out » à propos de nos chiffres. Si le bulletin ouragan 
 
 ## Annexe : chiffres autorisés (backtest test1, Timestral-28M, règle +2.0σ, 20 s)
 
-857 fenêtres, 41 993 prévisions, 13 épisodes évalués sur 14, 10/13 détectés, 3 manqués, 3 faux réveils, F1 0,769, délai médian 50 s, couverture 98,2 %, 48/49 capteurs meilleurs que le naïf, 32,7 ms par inférence, 294 lignes par tick. Règle choisie sur `test1` lui-même : optimiste. `test2` : not measured yet. Sources : `projects/amont/BACKTEST_RESULTS.md` §2, §3, §6.
+857 fenêtres, 41 993 prévisions, 13 épisodes évalués sur 14, 10/13 détectés, 3 manqués, 3 faux réveils, F1 0,769, délai médian 50 s, couverture 98,2 %, 48/49 capteurs meilleurs que le naïf, 32,7 ms par inférence, 294 lignes par tick. Règle choisie sur `test1` lui-même : optimiste. Held-out `test2` avec la même règle +2.0σ (`results/backtest_test2_results.json`, 3 797 fenêtres, 63,28 h) : 15 épisodes d'attaque détectés sur 38, 61 faux réveils sur 83, F1 événement 0,317, délai médian 70 s. Sources : `projects/amont/BACKTEST_RESULTS.md` §2, §3, §6.

@@ -22,7 +22,7 @@ An industrial site operator must decide which sensor readings to believe while t
 | Sensors beating the naive forecast | 48 of 49 (median MAE gain 24.4 %) | `BACKTEST_RESULTS.md` §2 |
 | Coverage of the [q01, q99] band | 98.2 % (target 98 %) | `BACKTEST_RESULTS.md` §2 |
 
-Protocol: 857 rolling-origin windows, 41,993 forecasts, 14.28 hours, calibration on `train1` only. The rule was tuned on `test1` itself, so these numbers are optimistic. Held-out `test2` with the frozen rule: scripted, not measured yet.
+Protocol: 857 rolling-origin windows, 41,993 forecasts, 14.28 hours, calibration on `train1` only. The rule was tuned on `test1` itself, so these numbers are optimistic. Held-out `test2` with the same +2.0σ rule (`results/backtest_test2_results.json`, 3,797 windows, 63.28 hours): 15 of 38 attack episodes detected, 61 false wake-ups out of 83, event F1 0.317, median delay 70 s.
 
 ## Limits
 
@@ -34,7 +34,7 @@ Protocol: 857 rolling-origin windows, 41,993 forecasts, 14.28 hours, calibration
 
 | Criterion (points) | Proof |
 |---|---|
-| Forecast and prescription quality (25) | `projects/amont/BACKTEST_RESULTS.md` and `results/backtest_results.json` (rolling origin, misses listed in §4); `test2` held-out not measured yet |
+| Forecast and prescription quality (25) | `projects/amont/BACKTEST_RESULTS.md` and `results/backtest_results.json` (rolling origin, misses listed in §4); held-out `test2`: 15 of 38, event F1 0.317 (`results/backtest_test2_results.json`) |
 | Multi-agent design (25) | Langfuse graph of `dam_incident_orchestrator`; `projects/starter-forecast-prescribe/MOVE4_READONLY_CRITIC.md` (roles, read-only identity, critic blocks, 403 on a blocked approval) |
 | Observability (20) | Langfuse trace of the demo run: latency, estimated cost, scores `range_ok`, `runbook_conformity`, `evidence_grounded`, `critic_verdict`, `human_approval`, `context_groundedness` |
 | ClickHouse at scale (15) | Tables `observations`, `predictions` (294 rows per tick, 49 series), `prescriptions`; SQL bucketing in `projects/amont/src/amont/server.py` |
